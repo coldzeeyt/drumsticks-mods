@@ -15,6 +15,14 @@
 			"icon": "menu"
 		},
 		{
+			"id": "drumstickgd.editor-mod",
+			"name": "Editor Mod",
+			"description": "Death markers, backups, ruler and heatmaps",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "editor-mod",
+			"icon": "editor"
+		},
+		{
 			"id": "drumstickgd.arena",
 			"name": "Arena",
 			"description": "Your play on the Drumstick's Arena site",

@@ -1,0 +1,55 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.editor-mod",
+	"name": "Drumstick's Editor Mod",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "Playtest death markers, automatic backups, a timing ruler, player death heatmaps and an editor HUD.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
+	"settings": {
+		"death-markers": {
+			"type": "bool",
+			"name": "Playtest death markers",
+			"description": "A red X where you died while playtesting.",
+			"default": true
+		},
+		"backup-minutes": {
+			"type": "int",
+			"name": "Backup every (minutes)",
+			"description": "0 turns automatic backups off.",
+			"default": 5,
+			"min": 0,
+			"max": 60
+		},
+		"backups-kept": {
+			"type": "int",
+			"name": "Backups kept per level",
+			"default": 20,
+			"min": 3,
+			"max": 100
+		},
+		"ruler": {
+			"type": "bool",
+			"name": "Ruler",
+			"description": "Select two objects to see the distance and time between them.",
+			"default": true
+		},
+		"heatmap": {
+			"type": "bool",
+			"name": "Player death heatmap",
+			"description": "For uploaded levels: where Drumstick's Arena players die, shown in the editor.",
+			"default": true
+		},
+		"hud": {
+			"type": "bool",
+			"name": "Editor HUD",
+			"description": "Editing time and object count at the top of the editor.",
+			"default": true
+		}
+	}
+}

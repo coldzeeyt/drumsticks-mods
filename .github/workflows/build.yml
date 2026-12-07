@@ -48,6 +48,9 @@ jobs:
           - path: menu
             tag-prefix: "menu-"
             latest: false
+          - path: editor-mod
+            tag-prefix: "editor-mod-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 

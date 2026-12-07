@@ -39,6 +39,8 @@ static std::vector<Hack> const& hacks() {
         { "jump-hack", "Jump Hack", "Player", true },
         { "hitboxes", "Show Hitboxes", "Player", true },
         { "hitboxes-death", "Show Hitboxes on Death", "Player", false },
+        { "auto-clicker", "Auto Clicker", "Player", true },
+        { "auto-clicker-cps", "Auto Clicker CPS", "Player", true, Kind::Number, 1.f, 30.f, 1.f, 10.f },
         { "instant-complete", "Instant Complete", "Player", true, Kind::Action },
 
         { "startpos-switcher", "Startpos Switcher (Q / E)", "Level", false },
@@ -51,10 +53,18 @@ static std::vector<Hack> const& hacks() {
         { "no-mirror", "No Mirror", "Visual", false },
         { "hide-player", "Hide Player", "Visual", false },
         { "hide-pause-button", "Hide Pause Button", "Visual", false },
+        { "hide-attempts", "Hide Attempt Count", "Visual", false },
+        { "hide-progress", "Hide Progress Bar", "Visual", false },
+        { "no-trail", "No Trail", "Visual", false },
+        { "no-wave-trail", "No Wave Trail", "Visual", false },
+        { "rainbow-icon", "Rainbow Icon", "Visual", false },
 
+        { "accurate-percent", "Accurate Percentage", "Status", false },
         { "show-fps", "FPS", "Status", false },
         { "show-cps", "Clicks per Second", "Status", false },
         { "show-attempts", "Attempts", "Status", false },
+        { "show-total-attempts", "Total Attempts", "Status", false },
+        { "show-jumps", "Total Jumps", "Status", false },
         { "show-session", "Session Time", "Status", false },
         { "show-clock", "Clock", "Status", false },
         { "show-best-run", "Best Run", "Status", false },
@@ -65,6 +75,8 @@ static std::vector<Hack> const& hacks() {
         { "fps", "FPS", "Universal", false, Kind::Number, 30.f, 480.f, 30.f, 240.f },
 
         { "unlock-icons", "Unlock Icons", "Bypass", true },
+        { "text-length", "Text Length Bypass", "Bypass", false },
+        { "char-filter", "Character Filter Bypass", "Bypass", false },
 
         { "smart-checkpoints", "Smart Checkpoints", "Practice", false },
         { "section-drill", "Section Drill", "Practice", false },
@@ -104,7 +116,7 @@ static float num(std::string_view id) {
 
 // Something that changes how a level plays is on right now.
 static bool gameplayCheatOn() {
-    return on("noclip") || (on("speedhack") && num("speed") != 1.f) || on("jump-hack") || on("hitboxes");
+    return on("noclip") || (on("speedhack") && num("speed") != 1.f) || on("jump-hack") || on("hitboxes") || on("auto-clicker");
 }
 
 // Other Drumstick mods (Versus, Arena) read this to ignore cheated attempts.
@@ -223,12 +235,13 @@ static std::vector<std::string> const DRUMSTICK_MODS = {
 class DrumstickMenu : public Popup {
 protected:
     std::string m_category = "Player";
+    int m_page = 0;
     CCNode* m_list = nullptr;
     CCMenu* m_tabs = nullptr;
     std::vector<std::string> m_categories;
 
     bool init() {
-        if (!Popup::init(460.f, 300.f)) return false;
+        if (!Popup::init(440.f, 290.f)) return false;
         this->setTitle("Drumstick's Menu", "goldFont.fnt", .8f, 20.f);
 
         for (auto const& h : hacks()) {
@@ -240,12 +253,11 @@ protected:
         m_category = Mod::get()->getSavedValue<std::string>("last-tab", "Player");
         if (std::find(m_categories.begin(), m_categories.end(), m_category) == m_categories.end()) m_category = "Player";
 
-        auto legend = CCLabelBMFont::create("red = cheat", "chatFont.fnt");
-        legend->setScale(.55f);
-        legend->setColor({ 255, 110, 110 });
+        auto legend = CCLabelBMFont::create("Red counts as cheating", "chatFont.fnt");
+        legend->setScale(.5f);
+        legend->setColor({ 255, 120, 120 });
         auto box = m_bgSprite->boundingBox();
-        legend->setAnchorPoint({ 1.f, .5f });
-        legend->setPosition({ box.getMaxX() - 14.f, box.getMaxY() - 20.f });
+        legend->setPosition({ box.getMidX(), box.getMaxY() - 38.f });
         m_mainLayer->addChild(legend);
 
         this->buildTabs();
@@ -258,26 +270,28 @@ protected:
         if (m_tabs) m_tabs->removeFromParent();
         m_tabs = CCMenu::create();
         m_tabs->ignoreAnchorPointForPosition(false);
-        m_tabs->setContentSize({ 100.f, box.size.height - 60.f });
-        m_tabs->setAnchorPoint({ 0.f, 1.f });
-        m_tabs->setPosition({ box.getMinX() + 12.f, box.getMaxY() - 42.f });
-        m_tabs->setLayout(ColumnLayout::create()->setGap(4.f)->setAxisReverse(true)->setAxisAlignment(AxisAlignment::End));
+        m_tabs->setPosition({ 0.f, 0.f });
         m_mainLayer->addChild(m_tabs);
 
+        // one column of tabs, sized so every tab fits in the window
+        float top = box.getMaxY() - 50.f, bottom = box.getMinY() + 14.f;
+        float step = std::min(25.f, (top - bottom) / (float)m_categories.size());
         for (size_t i = 0; i < m_categories.size(); i++) {
             auto const& cat = m_categories[i];
             bool selected = cat == m_category;
-            auto spr = ButtonSprite::create(cat.c_str(), 90, true, "bigFont.fnt",
-                selected ? "GJ_button_02.png" : "GJ_button_04.png", 24.f, .45f);
+            auto spr = ButtonSprite::create(cat.c_str(), 84, true, "bigFont.fnt",
+                selected ? "GJ_button_02.png" : "GJ_button_04.png", 22.f, .42f);
+            spr->setScale(std::min(1.f, (step - 3.f) / spr->getContentSize().height));
             auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(DrumstickMenu::onTab));
             btn->setTag((int)i);
+            btn->setPosition({ box.getMinX() + 62.f, top - step * (i + .5f) });
             m_tabs->addChild(btn);
         }
-        m_tabs->updateLayout();
     }
 
     void onTab(CCObject* sender) {
         m_category = m_categories.at(static_cast<CCNode*>(sender)->getTag());
+        m_page = 0;
         Mod::get()->setSavedValue("last-tab", m_category);
         this->buildTabs();
         this->buildList();
@@ -288,7 +302,7 @@ protected:
         label->setScale(.42f);
         label->setAnchorPoint({ 0.f, .5f });
         if (cheat) label->setColor({ 255, 85, 85 });
-        geode::cocos::limitNodeWidth(label, 220.f, .42f, .2f);
+        geode::cocos::limitNodeWidth(label, 190.f, .42f, .2f);
         return label;
     }
 
@@ -302,9 +316,12 @@ protected:
         menu->setPosition({ 0.f, 0.f });
         m_list->addChild(menu);
 
-        float x = box.getMinX() + 130.f;
-        float y = box.getMaxY() - 56.f;
-        const float rowH = 26.f;
+        float x = box.getMinX() + 132.f;
+        const float top = box.getMaxY() - 62.f;
+        float y = top;
+        const float rowH = 24.f;
+        const int perPage = 9;
+        const float valueX = box.getMaxX() - 58.f;
 
         if (m_category == "Drumstick") {
             for (auto const& id : DRUMSTICK_MODS) {
@@ -324,8 +341,28 @@ protected:
             return;
         }
 
-        for (auto const& h : hacks()) {
-            if (h.category != m_category) continue;
+        std::vector<Hack const*> rows;
+        for (auto const& h : hacks()) if (h.category == m_category) rows.push_back(&h);
+        int pages = std::max(1, ((int)rows.size() + perPage - 1) / perPage);
+        m_page = std::clamp(m_page, 0, pages - 1);
+        if (pages > 1) {
+            auto pageLabel = CCLabelBMFont::create(fmt::format("{}/{}", m_page + 1, pages).c_str(), "bigFont.fnt");
+            pageLabel->setScale(.35f);
+            pageLabel->setPosition({ valueX, box.getMinY() + 16.f });
+            m_list->addChild(pageLabel);
+            for (int dir : { -1, 1 }) {
+                auto arrow = CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png");
+                arrow->setScale(.6f);
+                arrow->setFlipX(dir > 0);
+                auto btn = CCMenuItemSpriteExtra::create(arrow, this, menu_selector(DrumstickMenu::onPage));
+                btn->setTag(dir);
+                btn->setPosition({ valueX + dir * 28.f, box.getMinY() + 16.f });
+                menu->addChild(btn);
+            }
+        }
+
+        for (size_t i = m_page * perPage; i < rows.size() && i < (size_t)(m_page + 1) * perPage; i++) {
+            auto const& h = *rows[i];
             auto label = this->rowLabel(h.name, h.cheat);
             m_list->addChild(label);
 
@@ -338,34 +375,40 @@ protected:
                 label->setPosition({ x + 34.f, y });
             }
             else if (h.kind == Kind::Action) {
-                auto spr = ButtonSprite::create("Go", 40, true, "goldFont.fnt", "GJ_button_06.png", 22.f, .6f);
+                auto spr = CCSprite::createWithSpriteFrameName("GJ_playBtn2_001.png");
+                spr->setScale(20.f / spr->getContentSize().height);
                 auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(DrumstickMenu::onAction));
                 btn->setUserObject(CCString::create(h.id));
-                btn->setPosition({ x + 18.f, y });
+                btn->setPosition({ x + 12.f, y });
                 menu->addChild(btn);
-                label->setPosition({ x + 44.f, y });
+                label->setPosition({ x + 34.f, y });
             }
             else {
                 label->setPosition({ x + 34.f, y });
                 auto value = CCLabelBMFont::create(this->formatValue(h).c_str(), "bigFont.fnt");
                 value->setScale(.42f);
-                value->setPosition({ x + 270.f, y });
+                value->setPosition({ valueX, y });
                 value->setTag(1000);
                 value->setUserObject(CCString::create(h.id));
                 m_list->addChild(value);
                 for (int dir : { -1, 1 }) {
                     auto arrow = CCSprite::createWithSpriteFrameName("edit_leftBtn_001.png");
-                    arrow->setScale(.7f);
+                    arrow->setScale(.6f);
                     arrow->setFlipX(dir > 0);
                     auto btn = CCMenuItemSpriteExtra::create(arrow, this, menu_selector(DrumstickMenu::onStep));
                     btn->setUserObject(CCString::create(h.id));
                     btn->setTag(dir);
-                    btn->setPosition({ x + 270.f + dir * 36.f, y });
+                    btn->setPosition({ valueX + dir * 34.f, y });
                     menu->addChild(btn);
                 }
             }
             y -= rowH;
         }
+    }
+
+    void onPage(CCObject* sender) {
+        m_page += static_cast<CCNode*>(sender)->getTag();
+        this->buildList();
     }
 
     std::string formatValue(Hack const& h) {
@@ -456,6 +499,11 @@ public:
 
     static void toggleOpen() {
         if (s_open) { s_open->onClose(nullptr); return; }
+        if (auto scene = CCDirector::get()->getRunningScene()) {
+            for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
+                if (auto open = typeinfo_cast<DrumstickMenu*>(child)) { open->onClose(nullptr); return; }
+            }
+        }
         s_open = DrumstickMenu::create();
         if (s_open) s_open->show();
     }
@@ -525,6 +573,18 @@ class $modify(MenuPlayerObject, PlayerObject) {
     }
 };
 
+class $modify(MenuTextInput, CCTextInputNode) {
+    bool onTextFieldInsertText(CCTextFieldTTF* field, char const* text, int len, enumKeyCodes key) {
+        if (on("text-length")) m_maxLabelLength = 99999;
+        if (on("char-filter")) {
+            std::string all;
+            for (int c = 32; c < 127; c++) all += (char)c;
+            m_allowedChars = all;
+        }
+        return CCTextInputNode::onTextFieldInsertText(field, text, len, key);
+    }
+};
+
 class $modify(MenuGameManager, GameManager) {
     bool isIconUnlocked(int id, IconType type) {
         if (on("unlock-icons")) return true;
@@ -571,6 +631,10 @@ class $modify(MenuPlayLayer, PlayLayer) {
         double holdMs = 0;
         std::chrono::steady_clock::time_point pressAt;
         CCDrawNode* toolsDraw = nullptr;
+        float hue = 0.f;
+        bool rainbowWasOn = false;
+        float autoClock = 0.f;
+        bool autoHeld = false;
         CCDrawNode* replayDraw = nullptr;
     };
 
@@ -682,6 +746,18 @@ class $modify(MenuPlayLayer, PlayLayer) {
         if (m_player1) m_player1->setVisible(!on("hide-player"));
         if (m_player2 && m_gameState.m_isDualMode) m_player2->setVisible(!on("hide-player"));
         if (m_uiLayer && m_uiLayer->m_pauseBtn) m_uiLayer->m_pauseBtn->setVisible(!on("hide-pause-button"));
+        if (m_attemptLabel) m_attemptLabel->setVisible(!on("hide-attempts"));
+        if (m_progressBar) m_progressBar->setVisible(!on("hide-progress"));
+        if (on("accurate-percent") && m_percentageLabel) {
+            m_percentageLabel->setString(fmt::format("{:.2f}%", std::clamp(this->getCurrentPercent(), 0.f, 100.f)).c_str());
+        }
+        for (auto p : { m_player1, m_player2 }) {
+            if (!p) continue;
+            if (p->m_regularTrail && on("no-trail")) p->m_regularTrail->setVisible(false);
+            if (p->m_waveTrail && on("no-wave-trail")) p->m_waveTrail->setVisible(false);
+        }
+        this->rainbow(dt);
+        this->autoClick(dt);
 
         // noclip deaths: count each time you start touching a hazard
         if (m_player1 && !m_player1->m_isDead) {
@@ -711,6 +787,8 @@ class $modify(MenuPlayLayer, PlayLayer) {
         if (on("show-fps")) lines.push_back(fmt::format("{} FPS", (int)std::round(f->fps)));
         if (on("show-cps")) lines.push_back(fmt::format("{} CPS", f->clicks.size()));
         if (on("show-attempts")) lines.push_back(fmt::format("Attempt {}", m_attempts));
+        if (on("show-total-attempts") && m_level) lines.push_back(fmt::format("{} total attempts", m_level->m_attempts.value()));
+        if (on("show-jumps") && m_level) lines.push_back(fmt::format("{} total jumps", m_level->m_jumps.value()));
         if (on("show-session")) {
             int s = (int)std::chrono::duration_cast<std::chrono::seconds>(now - f->sessionStart).count();
             lines.push_back(s >= 3600 ? fmt::format("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) : fmt::format("{}:{:02}", s / 60, s % 60));
@@ -779,6 +857,51 @@ class $modify(MenuPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f->pressAt).count();
         if (ms > 0 && ms < 5000) { f->holdMs += ms; f->holds++; }
+    }
+
+    void rainbow(float dt) {
+        auto f = m_fields.self();
+        auto gm = GameManager::get();
+        if (!on("rainbow-icon")) {
+            if (f->rainbowWasOn) {
+                f->rainbowWasOn = false;
+                for (auto p : { m_player1, m_player2 }) if (p) {
+                    p->setColor(gm->colorForIdx(gm->getPlayerColor()));
+                    p->setSecondColor(gm->colorForIdx(gm->getPlayerColor2()));
+                }
+            }
+            return;
+        }
+        f->rainbowWasOn = true;
+        f->hue = std::fmod(f->hue + dt * 120.f, 360.f);
+        auto hsv = [](float h) {
+            float x = 1.f - std::abs(std::fmod(h / 60.f, 2.f) - 1.f);
+            float r = 0, g = 0, b = 0;
+            if (h < 60) { r = 1; g = x; } else if (h < 120) { r = x; g = 1; } else if (h < 180) { g = 1; b = x; }
+            else if (h < 240) { g = x; b = 1; } else if (h < 300) { r = x; b = 1; } else { r = 1; b = x; }
+            return ccColor3B { (GLubyte)(r * 255), (GLubyte)(g * 255), (GLubyte)(b * 255) };
+        };
+        for (auto p : { m_player1, m_player2 }) if (p) {
+            p->setColor(hsv(f->hue));
+            p->setSecondColor(hsv(std::fmod(f->hue + 180.f, 360.f)));
+        }
+    }
+
+    void autoClick(float dt) {
+        auto f = m_fields.self();
+        if (!on("auto-clicker")) {
+            if (f->autoHeld) { this->handleButton(false, 1, true); f->autoHeld = false; }
+            return;
+        }
+        if (!m_player1 || m_player1->m_isDead) return;
+        markCheated();
+        f->autoClock += dt;
+        float half = .5f / std::max(1.f, num("auto-clicker-cps"));
+        if (f->autoClock >= half) {
+            f->autoClock = 0.f;
+            f->autoHeld = !f->autoHeld;
+            this->handleButton(f->autoHeld, 1, true);
+        }
     }
 
     // ---- practice and stats tools ----

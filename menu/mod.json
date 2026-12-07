@@ -5,7 +5,7 @@
 	},
 	"id": "drumstickgd.menu",
 	"name": "Drumstick's Menu",
-	"version": "v0.2.1",
+	"version": "v0.3.0",
 	"developer": "drumstickgd",
 	"description": "A free mod menu: noclip, hitboxes, speedhack, startpos switcher, status labels and more.",
 	"resources": {

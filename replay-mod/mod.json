@@ -5,7 +5,7 @@
 	},
 	"id": "drumstickgd.replay-mod",
 	"name": "Drumstick's Replay Mod",
-	"version": "v0.1.2",
+	"version": "v0.1.3",
 	"developer": "drumstickgd",
 	"description": "Records your runs and replays them exactly, for showcases.",
 	"settings": {
@@ -14,6 +14,12 @@
 			"name": "Show click circles",
 			"description": "Mark every spot you clicked while a replay plays.",
 			"default": true
+		},
+		"show-release-circles": {
+			"type": "bool",
+			"name": "Show release circles",
+			"description": "Also mark every spot you let go, as a hollow ring.",
+			"default": false
 		},
 		"circle-size": {
 			"type": "float",

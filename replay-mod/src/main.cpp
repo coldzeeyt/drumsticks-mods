@@ -128,9 +128,9 @@ static void clearClickMarks() {
 }
 
 class $modify(ReplayBaseLayer, GJBaseGameLayer) {
-    void markClick(PlayerObject* player) {
+    void markClick(PlayerObject* player, bool release) {
         if (!player || !m_objectLayer) return;
-        if (!Mod::get()->getSettingValue<bool>("show-click-circles")) return;
+        if (!Mod::get()->getSettingValue<bool>(release ? "show-release-circles" : "show-click-circles")) return;
         if (!g.clickLayer) {
             g.clickLayer = CCNode::create();
             g.clickLayer->setID("click-marks"_spr);
@@ -139,8 +139,14 @@ class $modify(ReplayBaseLayer, GJBaseGameLayer) {
         auto dot = CCDrawNode::create();
         float size = (float)Mod::get()->getSettingValue<double>("circle-size");
         auto col = Mod::get()->getSettingValue<ccColor3B>("circle-color");
-        dot->drawCircle(player->getPosition(), size, { col.r / 255.f, col.g / 255.f, col.b / 255.f, .9f },
-            std::max(1.5f, size * .28f), { 0.f, 0.f, 0.f, .55f }, 24);
+        ccColor4F color = { col.r / 255.f, col.g / 255.f, col.b / 255.f, .9f };
+        if (release) {
+            // hollow ring: colored outline, see-through middle
+            dot->drawCircle(player->getPosition(), size, { 0.f, 0.f, 0.f, 0.f }, std::max(1.5f, size * .3f), color, 24);
+        }
+        else {
+            dot->drawCircle(player->getPosition(), size, color, std::max(1.5f, size * .28f), { 0.f, 0.f, 0.f, .55f }, 24);
+        }
         g.clickLayer->addChild(dot);
     }
 
@@ -149,7 +155,7 @@ class $modify(ReplayBaseLayer, GJBaseGameLayer) {
             // while replaying, only inputs coming out of the (replaced) queue get through
             if (!g.inQueue) return;
             GJBaseGameLayer::handleButton(down, button, isPlayer1);
-            if (down) this->markClick(isPlayer1 ? m_player1 : m_player2);
+            this->markClick(isPlayer1 ? m_player1 : m_player2, !down);
             return;
         }
         GJBaseGameLayer::handleButton(down, button, isPlayer1);

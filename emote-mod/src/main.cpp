@@ -61,20 +61,30 @@ $on_mod(Loaded) {
 }
 
 // Pause menu button that opens the sounds folder, so clips are easy to add.
+// Every Drumstick mod puts its pause button in this one column, so they stack neatly.
+static CCMenu* drumstickPauseColumn(CCLayer* pause) {
+    if (auto existing = typeinfo_cast<CCMenu*>(pause->getChildByID("drumstick-pause-column"))) return existing;
+    auto win = CCDirector::get()->getWinSize();
+    auto menu = CCMenu::create();
+    menu->setID("drumstick-pause-column");
+    menu->ignoreAnchorPointForPosition(false);
+    menu->setAnchorPoint({ .5f, 0.f });
+    menu->setContentSize({ 40.f, win.height - 90.f });
+    menu->setPosition({ win.width - 26.f, 16.f });
+    menu->setLayout(ColumnLayout::create()->setGap(6.f)->setAxisAlignment(AxisAlignment::Start)->setAutoScale(true));
+    pause->addChild(menu, 10);
+    return menu;
+}
+
 class $modify(EmotePauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-        auto win = CCDirector::get()->getWinSize();
-
-        auto menu = CCMenu::create();
-        menu->setID("emote-menu"_spr);
-        menu->setPosition({ win.width - 32.f, 76.f });
-        this->addChild(menu, 10);
-
+        auto menu = drumstickPauseColumn(this);
         auto spr = CircleButtonSprite::createWithSprite("emote.png"_spr, 1.f, CircleBaseColor::Green, CircleBaseSize::Small);
         auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(EmotePauseLayer::onDrumstickEmoteFolder));
         btn->setID("emote-folder-button"_spr);
-        menu->addChild(btn);
+        menu->addChild(btn, 2);
+        menu->updateLayout();
     }
 
     void onDrumstickEmoteFolder(CCObject*) {

@@ -1157,16 +1157,29 @@ class $modify(MenuClickCounter, GJBaseGameLayer) {
 // ---------------------------------------------------------------------------
 // Pause menu: confirm exit, and a button to open the menu
 
+// Every Drumstick mod puts its pause button in this one column, so they stack neatly.
+static CCMenu* drumstickPauseColumn(CCLayer* pause) {
+    if (auto existing = typeinfo_cast<CCMenu*>(pause->getChildByID("drumstick-pause-column"))) return existing;
+    auto win = CCDirector::get()->getWinSize();
+    auto menu = CCMenu::create();
+    menu->setID("drumstick-pause-column");
+    menu->ignoreAnchorPointForPosition(false);
+    menu->setAnchorPoint({ .5f, 0.f });
+    menu->setContentSize({ 40.f, win.height - 90.f });
+    menu->setPosition({ win.width - 26.f, 16.f });
+    menu->setLayout(ColumnLayout::create()->setGap(6.f)->setAxisAlignment(AxisAlignment::Start)->setAutoScale(true));
+    pause->addChild(menu, 10);
+    return menu;
+}
+
 class $modify(MenuPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-        auto win = CCDirector::get()->getWinSize();
-        auto menu = CCMenu::create();
-        menu->setID("drumstick-menu"_spr);
-        menu->setPosition({ win.width - 32.f, 164.f });
-        this->addChild(menu, 10);
+        auto menu = drumstickPauseColumn(this);
         auto spr = CircleButtonSprite::createWithSprite("menu.png"_spr, 1.f, CircleBaseColor::Green, CircleBaseSize::Small);
-        menu->addChild(CCMenuItemSpriteExtra::create(spr, this, menu_selector(MenuPauseLayer::onDrumstickMenu)));
+        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(MenuPauseLayer::onDrumstickMenu));
+        menu->addChild(btn, 0);
+        menu->updateLayout();
     }
 
     void onDrumstickMenu(CCObject*) {

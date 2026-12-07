@@ -50,6 +50,9 @@ function tierOf(rating) {
   return t.name;
 }
 
+const BOT_ID = 'bot';
+const BOT = { name: 'DrumBot', rating: 1000, wins: 0, losses: 0, draws: 0 };
+
 function publicPlayer(p) {
   return { name: p.name, rating: Math.round(p.rating), tier: tierOf(p.rating), wins: p.wins, losses: p.losses, draws: p.draws };
 }
@@ -180,6 +183,12 @@ function finish(match, winner) {
   match.finished = true;
   match.winner = winner; // account id, or 'draw'
   const [a, b] = match.players;
+  if (match.bot) {
+    // practice matches never change your rank
+    match.changes = { [a]: 0, [b]: 0 };
+    activeMatchOf.delete(a);
+    return;
+  }
   const pa = players[a], pb = players[b];
   const expectedA = 1 / (1 + Math.pow(10, (pb.rating - pa.rating) / 400));
   const scoreA = winner === 'draw' ? 0.5 : winner === a ? 1 : 0;
@@ -195,7 +204,23 @@ function finish(match, winner) {
   save();
 }
 
+// The bot's best percent climbs like a person grinding: fast early, slower later,
+// and it beats the level at a random moment (or never, in some matches).
+function updateBot(match) {
+  if (!match.bot || match.finished) return;
+  const elapsed = Date.now() - match.startsAt;
+  if (elapsed <= 0) return;
+  const t = elapsed / MATCH_LENGTH_MS;
+  const curve = Math.floor(100 * Math.pow(Math.min(1, t / match.bot.paceT), 0.6) * match.bot.cap);
+  match.best[BOT_ID] = Math.max(match.best[BOT_ID], Math.min(99, curve));
+  if (match.bot.beatAt !== null && elapsed >= match.bot.beatAt) {
+    match.best[BOT_ID] = 100;
+    finish(match, BOT_ID);
+  }
+}
+
 function checkTimeout(match) {
+  updateBot(match);
   if (match.finished || Date.now() < match.endsAt) return;
   const [a, b] = match.players;
   const ba = match.best[a], bb = match.best[b];
@@ -205,11 +230,13 @@ function checkTimeout(match) {
 function matchView(match, id) {
   checkTimeout(match);
   const other = match.players.find(p => p !== id);
+  const otherPlayer = other === BOT_ID ? { ...BOT, rating: match.bot.rating } : players[other];
   return {
     matchId: match.id,
     levelID: match.levelID,
     levelName: match.levelName,
-    opponent: { ...publicPlayer(players[other]), best: match.best[other] },
+    opponent: { ...publicPlayer(otherPlayer), best: match.best[other] },
+    practice: !!match.bot,
     myBest: match.best[id],
     startsIn: Math.max(0, match.startsAt - Date.now()),
     timeLeft: Math.max(0, Math.min(MATCH_LENGTH_MS, match.endsAt - Date.now())),
@@ -263,6 +290,32 @@ const routes = {
     tickets.delete(String(body.ticket));
     return { matched: true, match: matchView(matches.get(ticket.matchId), user.id) };
   },
+  // race DrumBot right away; doesn't affect your rank
+  'POST /queue/bot': async (req, body, user) => {
+    const existing = activeMatchOf.get(user.id);
+    if (existing && matches.get(existing)) return { matched: true, match: matchView(matches.get(existing), user.id) };
+    for (const [t, ticket] of tickets) if (ticket.id === user.id && !ticket.matchId) tickets.delete(t);
+    const level = await pickLevel(tierOf(user.p.rating));
+    if (!level) return { error: 'Could not get a level from the GD servers, try again' };
+    const matchId = crypto.randomBytes(8).toString('hex');
+    const startsAt = Date.now() + START_DELAY_MS;
+    const beats = Math.random() < 0.55;
+    matches.set(matchId, {
+      id: matchId, levelID: level.id, levelName: level.name,
+      players: [user.id, BOT_ID],
+      best: { [user.id]: 0, [BOT_ID]: 0 },
+      startsAt, endsAt: startsAt + MATCH_LENGTH_MS,
+      finished: false, winner: null, changes: {},
+      bot: {
+        rating: Math.round(user.p.rating),
+        beatAt: beats ? (0.35 + Math.random() * 0.6) * MATCH_LENGTH_MS : null,
+        paceT: 0.5 + Math.random() * 0.5,
+        cap: beats ? 1 : 0.55 + Math.random() * 0.4,
+      },
+    });
+    activeMatchOf.set(user.id, matchId);
+    return { matched: true, match: matchView(matches.get(matchId), user.id) };
+  },
   'POST /queue/cancel': (req, body, user) => {
     const ticket = tickets.get(String(body.ticket));
     if (ticket && ticket.id === user.id && !ticket.matchId) tickets.delete(String(body.ticket));
@@ -300,13 +353,10 @@ http.createServer((req, res) => {
     try { body = raw ? JSON.parse(raw) : {}; } catch { return send(res, 400, { error: 'Bad JSON' }); }
     const user = auth(req, body);
     if (user.error) return send(res, 403, { error: user.error });
-    try {
-      const out = handler(req, body, user);
-      send(res, out && out.error ? 400 : 200, out);
-    } catch (e) {
-      console.error(e);
-      send(res, 500, { error: 'Server error' });
-    }
+    Promise.resolve()
+      .then(() => handler(req, body, user))
+      .then(out => send(res, out && out.error ? 400 : 200, out))
+      .catch(e => { console.error(e); send(res, 500, { error: 'Server error' }); });
   });
 }).listen(PORT, () => console.log(`Drumstick's Versus listening on ${PORT}`));
 

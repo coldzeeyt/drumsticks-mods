@@ -82,6 +82,7 @@ struct Match {
     bool finished = false;
     std::string result;     // win / loss / draw
     int ratingChange = 0;
+    bool practice = false;   // vs DrumBot, doesn't change your rank
     PlayerInfo me;
 };
 
@@ -101,6 +102,7 @@ static Match readMatch(matjson::Value const& v) {
     m.finished = v["finished"].asBool().unwrapOr(false);
     m.result = v["result"].asString().unwrapOr("");
     m.ratingChange = (int)v["ratingChange"].asInt().unwrapOr(0);
+    m.practice = v["practice"].asBool().unwrapOr(false);
     m.me = readPlayer(v["me"]);
     return m;
 }
@@ -109,12 +111,15 @@ static void showResult(Match const& m) {
     if (s_resultShown) return;
     s_resultShown = true;
     std::string title = m.result == "win" ? "You won!" : m.result == "draw" ? "Draw" : "You lost";
-    std::string change = m.ratingChange >= 0 ? fmt::format("<cg>+{}</c>", m.ratingChange) : fmt::format("<cr>{}</c>", m.ratingChange);
-    FLAlertLayer::create(
-        title.c_str(),
-        fmt::format("vs <cy>{}</c>\n{}  ->  {} {}", m.opponent.name, change, m.me.tier, m.me.rating),
-        "OK"
-    )->show();
+    std::string body;
+    if (m.practice) {
+        body = fmt::format("vs <cy>{}</c>\nPractice match, your rank didn't change", m.opponent.name);
+    }
+    else {
+        std::string change = m.ratingChange >= 0 ? fmt::format("<cg>+{}</c>", m.ratingChange) : fmt::format("<cr>{}</c>", m.ratingChange);
+        body = fmt::format("vs <cy>{}</c>\n{}  ->  {} {}", m.opponent.name, change, m.me.tier, m.me.rating);
+    }
+    FLAlertLayer::create(title.c_str(), body, "OK")->show();
 }
 
 static void openMatchLevel(Match const& m) {
@@ -232,7 +237,10 @@ protected:
         m_spinner->setVisible(false);
         m_status->setColor({ 255, 255, 255 });
         m_status->setString("Same level, unlimited attempts. First to beat it wins.");
-        this->setButtons({ { "Find Match", menu_selector(VersusPopup::onFind) } });
+        this->setButtons({
+            { "Find Match", menu_selector(VersusPopup::onFind) },
+            { "Race Bot", menu_selector(VersusPopup::onBot) },
+        });
     }
 
     void showMatch(Match const& m) {
@@ -245,8 +253,8 @@ protected:
             this->showIdle();
             return;
         }
-        m_status->setString(fmt::format("vs {} ({} {})  -  {} left",
-            m.opponent.name, m.opponent.tier, m.opponent.rating, clock(m.timeLeftMs)).c_str());
+        m_status->setString(fmt::format("vs {} ({} {}){}  -  {} left",
+            m.opponent.name, m.opponent.tier, m.opponent.rating, m.practice ? ", practice" : "", clock(m.timeLeftMs)).c_str());
         this->setButtons({
             { "Play", menu_selector(VersusPopup::onPlay) },
             { "Forfeit", menu_selector(VersusPopup::onForfeit) },
@@ -320,7 +328,29 @@ protected:
             m_searchTime = 0.f;
             m_pollTimer = 0.f;
             m_status->setColor({ 255, 255, 255 });
-            this->setButtons({ { "Cancel", menu_selector(VersusPopup::onCancel) } });
+            this->setButtons({
+                { "Cancel", menu_selector(VersusPopup::onCancel) },
+                { "Race Bot", menu_selector(VersusPopup::onBot) },
+            });
+        });
+    }
+
+    void onBot(CCObject*) {
+        if (m_busy) return;
+        if (m_state == State::Searching) {
+            auto cancel = matjson::Value::object();
+            cancel["ticket"] = m_ticket;
+            async::spawn(post("/queue/cancel", cancel), [](web::WebResponse) {});
+        }
+        m_state = State::Loading;
+        m_busy = true;
+        m_spinner->setVisible(true);
+        m_status->setString("");
+        m_task.spawn(post("/queue/bot"), [this](web::WebResponse res) {
+            m_busy = false;
+            auto value = parse(res);
+            if (value.isErr()) { this->setError(value.unwrapErr()); return; }
+            this->onMatched(readMatch(value.unwrap()["match"]));
         });
     }
 

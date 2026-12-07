@@ -56,7 +56,7 @@ static std::string withCommas(int n) {
 // ---------------------------------------------------------------------------
 // The panel
 
-class DeathTrackerPopup : public Popup {
+class DrumstickDeathStats : public Popup {
 protected:
     bool init(std::string const& levelName, LevelData const& d, int attempts, int session) {
         if (!Popup::init(400.f, 270.f)) return false;
@@ -135,8 +135,8 @@ protected:
     }
 
 public:
-    static DeathTrackerPopup* create(std::string const& levelName, LevelData const& d, int attempts, int session) {
-        auto ret = new DeathTrackerPopup();
+    static DrumstickDeathStats* create(std::string const& levelName, LevelData const& d, int attempts, int session) {
+        auto ret = new DrumstickDeathStats();
         if (ret->init(levelName, d, attempts, session)) {
             ret->autorelease();
             return ret;
@@ -199,7 +199,7 @@ class $modify(TrackerPlayLayer, PlayLayer) {
     void showTracker() {
         auto f = m_fields.self();
         save(f->key, f->data);
-        if (auto popup = DeathTrackerPopup::create(
+        if (auto popup = DrumstickDeathStats::create(
                 m_level ? std::string(m_level->m_levelName) : std::string("Level"),
                 f->data, m_level ? (int)m_level->m_attempts.value() : 0, m_attempts)) {
             popup->show();

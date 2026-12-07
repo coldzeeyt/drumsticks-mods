@@ -6,10 +6,13 @@
 #include <Geode/modify/GameManager.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/utils/Keyboard.hpp>
+#include <Geode/ui/SceneManager.hpp>
 
 #include <chrono>
 #include <ctime>
 #include <deque>
+#include <set>
+#include <array>
 
 using namespace geode::prelude;
 
@@ -62,6 +65,24 @@ static std::vector<Hack> const& hacks() {
         { "fps", "FPS", "Universal", false, Kind::Number, 30.f, 480.f, 30.f, 240.f },
 
         { "unlock-icons", "Unlock Icons", "Bypass", true },
+
+        { "smart-checkpoints", "Smart Checkpoints", "Practice", false },
+        { "section-drill", "Section Drill", "Practice", false },
+        { "drill-end", "Drill ends at %", "Practice", false, Kind::Number, 5.f, 100.f, 5.f, 50.f },
+        { "jump-to", "Jump to %", "Practice", false, Kind::Number, 0.f, 95.f, 5.f, 50.f },
+        { "jump-section", "Jump to Section", "Practice", false, Kind::Action },
+        { "past-best", "Past-Best Line", "Practice", false },
+        { "racing-line", "Racing Line", "Practice", false },
+        { "death-replay", "Death Replay", "Practice", false },
+
+        { "tilt-meter", "Tilt Meter", "Stats", false },
+        { "consistency", "Consistency Score", "Stats", false },
+        { "click-stats", "Click Stats", "Stats", false },
+        { "session-recap", "Session Recap on Exit", "Stats", false },
+        { "warmup-tracker", "Warm-up Tracker", "Stats", false },
+        { "metronome", "Click Metronome", "Stats", false },
+        { "metronome-bpm", "Metronome BPM", "Stats", false, Kind::Number, 60.f, 300.f, 5.f, 120.f },
+        { "input-lag-test", "Input Lag Test", "Stats", false, Kind::Action },
     };
     return list;
 }
@@ -106,6 +127,88 @@ static void applyGlobal() {
     if (on("fps-bypass")) director->setAnimationInterval(1.0 / std::max(30.f, num("fps")));
     else director->setAnimationInterval(s_defaultInterval);
 }
+
+// ---------------------------------------------------------------------------
+// Input lag test: click as soon as the square lights up
+
+class InputLagTest : public Popup {
+protected:
+    CCLayerColor* m_square = nullptr;
+    CCLabelBMFont* m_info = nullptr;
+    std::vector<double> m_times;
+    std::chrono::steady_clock::time_point m_litAt;
+    bool m_lit = false;
+    bool m_done = false;
+    float m_wait = 0.f;
+
+    bool init() {
+        if (!Popup::init(300.f, 230.f)) return false;
+        this->setTitle("Input Lag Test", "goldFont.fnt", .8f, 20.f);
+        auto box = m_bgSprite->boundingBox();
+        m_square = CCLayerColor::create({ 30, 30, 36, 255 }, 120.f, 90.f);
+        m_square->setPosition({ box.getMidX() - 60.f, box.getMidY() - 52.f });
+        m_mainLayer->addChild(m_square);
+        m_info = CCLabelBMFont::create("Click the moment the square turns white", "chatFont.fnt");
+        m_info->setScale(.7f);
+        m_info->setAlignment(kCCTextAlignmentCenter);
+        m_info->setPosition({ box.getMidX(), box.getMaxY() - 48.f });
+        m_mainLayer->addChild(m_info);
+        this->arm();
+        this->schedule(schedule_selector(InputLagTest::tick));
+        return true;
+    }
+
+    void arm() {
+        m_lit = false;
+        m_square->setColor({ 30, 30, 36 });
+        m_wait = 1.f + (float)(std::rand() % 2000) / 1000.f;
+    }
+
+    void tick(float dt) {
+        if (m_done || m_lit) return;
+        m_wait -= dt;
+        if (m_wait <= 0.f) {
+            m_lit = true;
+            m_square->setColor({ 255, 255, 255 });
+            m_litAt = std::chrono::steady_clock::now();
+        }
+    }
+
+    bool ccTouchBegan(CCTouch* touch, CCEvent* event) override {
+        bool handled = Popup::ccTouchBegan(touch, event);
+        if (m_done) return handled;
+        if (!m_lit) {
+            m_info->setString("Too early. Wait for white");
+            this->arm();
+            return handled;
+        }
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_litAt).count();
+        m_times.push_back(ms);
+        if (m_times.size() >= 5) {
+            m_done = true;
+            std::sort(m_times.begin(), m_times.end());
+            double sum = 0;
+            for (double t : m_times) sum += t;
+            m_info->setString(fmt::format("Average {:.0f} ms   best {:.0f} ms\nThis is your reaction plus input lag", sum / m_times.size(), m_times.front()).c_str());
+            m_square->setColor({ 30, 30, 36 });
+            return handled;
+        }
+        m_info->setString(fmt::format("{:.0f} ms   ({}/5)", ms, m_times.size()).c_str());
+        this->arm();
+        return handled;
+    }
+
+public:
+    static InputLagTest* create() {
+        auto ret = new InputLagTest();
+        if (ret->init()) { ret->autorelease(); return ret; }
+        delete ret;
+        return nullptr;
+    }
+};
+
+static void jumpToSection();
+static void redrawTools();
 
 // ---------------------------------------------------------------------------
 // The menu window
@@ -267,6 +370,7 @@ protected:
     std::string formatValue(Hack const& h) {
         float v = num(h.id);
         if (h.step < 1.f) return fmt::format("{:.1f}x", v);
+        if (h.id == "drill-end" || h.id == "jump-to") return fmt::format("{}%", (int)v);
         return std::to_string((int)v);
     }
 
@@ -283,6 +387,7 @@ protected:
         auto h = findHack(id);
         if (value && h && h->cheat && PlayLayer::get()) markCheated();
         applyGlobal();
+        redrawTools();
     }
 
     void onStep(CCObject* sender) {
@@ -307,6 +412,12 @@ protected:
             markCheated();
             this->onClose(nullptr);
             pl->levelComplete();
+        }
+        else if (id == "input-lag-test") {
+            if (auto test = InputLagTest::create()) test->show();
+        }
+        else if (id == "jump-section") {
+            jumpToSection();
         }
     }
 
@@ -434,6 +545,22 @@ class $modify(MenuPlayLayer, PlayLayer) {
         bool touchedLastFrame = false;
         int frames = 0;
         int deadFrames = 0;
+        // practice and stats tools
+        std::array<int, 101> deathsAt {};
+        std::vector<int> runs;          // death % of each full attempt (from the start, normal mode)
+        std::set<int> placedFor;        // hotspots that already got a smart checkpoint
+        std::deque<std::pair<float, CCPoint>> trail;  // last 2 seconds of positions
+        std::vector<CCPoint> path, bestPath;
+        float bestPathX = 0.f;
+        float clock = 0.f;
+        float beatClock = 0.f;
+        bool passedBest = false;
+        bool drillQueued = false;
+        int attemptClicks = 0, totalClicks = 0, holds = 0;
+        double holdMs = 0;
+        std::chrono::steady_clock::time_point pressAt;
+        CCDrawNode* toolsDraw = nullptr;
+        CCDrawNode* replayDraw = nullptr;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -461,6 +588,13 @@ class $modify(MenuPlayLayer, PlayLayer) {
         f->startLabel->setOpacity(0);
         this->addChild(f->startLabel, 1100);
 
+        if (m_objectLayer) {
+            f->toolsDraw = CCDrawNode::create();
+            m_objectLayer->addChild(f->toolsDraw, 9998);
+            f->replayDraw = CCDrawNode::create();
+            m_objectLayer->addChild(f->replayDraw, 9999);
+        }
+
         // every start position in the level, left to right
         if (m_objects) {
             for (auto obj : CCArrayExt<GameObject*>(m_objects)) {
@@ -479,7 +613,9 @@ class $modify(MenuPlayLayer, PlayLayer) {
             markCheated();
             return;
         }
+        bool wasDead = m_playerDied;
         PlayLayer::destroyPlayer(player, object);
+        if (!wasDead && m_playerDied && object != m_anticheatSpike) this->recordDeath();
         if (on("hitboxes-death") && object != m_anticheatSpike && m_debugDrawNode) {
             m_debugDrawNode->setVisible(true);
             this->updateDebugDraw();
@@ -550,6 +686,7 @@ class $modify(MenuPlayLayer, PlayLayer) {
         }
 
         if (dt > 0.f) f->fps = f->fps * .9f + (1.f / dt) * .1f;
+        this->updateTools(dt);
         this->updateStatus();
     }
 
@@ -580,6 +717,8 @@ class $modify(MenuPlayLayer, PlayLayer) {
             lines.push_back(fmt::format("Noclip {} deaths  {:.1f}%", f->noclipDeaths, acc));
         }
 
+        this->toolLines(lines);
+
         std::string text;
         for (auto const& l : lines) text += (text.empty() ? "" : "\n") + l;
         f->status->setString(text.c_str());
@@ -599,17 +738,198 @@ class $modify(MenuPlayLayer, PlayLayer) {
         f->noclipDeaths = 0;
         f->frames = f->deadFrames = 0;
         f->touchingNow = f->touchedLastFrame = false;
+        f->path.clear();
+        f->trail.clear();
+        f->passedBest = false;
+        f->drillQueued = false;
+        f->attemptClicks = 0;
+        f->beatClock = 0.f;
+        this->drawTools();
     }
 
     void onQuit() {
+        if (on("session-recap")) this->queueRecap();
         if (m_fields->forcedTestMode) m_isTestMode = m_fields->savedTestMode;
         clearCheated();
         PlayLayer::onQuit();
     }
 
     void countClick() {
-        double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        m_fields->clicks.push_back(t);
+        auto now = std::chrono::steady_clock::now();
+        double t = std::chrono::duration<double>(now.time_since_epoch()).count();
+        auto f = m_fields.self();
+        f->clicks.push_back(t);
+        f->attemptClicks++;
+        f->totalClicks++;
+        f->pressAt = now;
+    }
+
+    void countRelease() {
+        auto f = m_fields.self();
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - f->pressAt).count();
+        if (ms > 0 && ms < 5000) { f->holdMs += ms; f->holds++; }
+    }
+
+    // ---- practice and stats tools ----
+
+    float levelLength() { return m_levelLength > 0.f ? m_levelLength : 1.f; }
+    bool fromStart() { return !m_isPracticeMode && !m_startPosObject; }
+
+    void recordDeath() {
+        auto f = m_fields.self();
+        int pct = std::clamp((int)this->getCurrentPercent(), 0, 100);
+        f->deathsAt[pct]++;
+        if (fromStart()) {
+            f->runs.push_back(pct);
+            if (m_player1 && m_player1->getPositionX() > f->bestPathX) {
+                f->bestPathX = m_player1->getPositionX();
+                f->bestPath = f->path;
+            }
+        }
+        // death replay: freeze the last two seconds as a trail
+        if (f->replayDraw) {
+            f->replayDraw->clear();
+            if (on("death-replay") && f->trail.size() > 1) {
+                for (size_t i = 1; i < f->trail.size(); i++) {
+                    float a = (float)i / (float)f->trail.size();
+                    f->replayDraw->drawSegment(f->trail[i - 1].second, f->trail[i].second, 1.6f, { 1.f, 1.f, 1.f, .15f + .75f * a });
+                }
+                f->replayDraw->drawDot(f->trail.back().second, 5.f, { 1.f, .3f, .3f, .95f });
+            }
+        }
+        this->drawTools();
+    }
+
+    void drawTools() {
+        auto f = m_fields.self();
+        if (!f->toolsDraw) return;
+        f->toolsDraw->clear();
+        if (on("racing-line") && f->bestPath.size() > 1) {
+            for (size_t i = 1; i < f->bestPath.size(); i++) {
+                f->toolsDraw->drawSegment(f->bestPath[i - 1], f->bestPath[i], 1.2f, { .35f, .85f, 1.f, .45f });
+            }
+        }
+        if (on("past-best") && m_level) {
+            int best = m_level->m_normalPercent.value();
+            if (best > 0 && best < 100) {
+                float x = levelLength() * best / 100.f;
+                f->toolsDraw->drawSegment({ x, -200.f }, { x, 2000.f }, 1.5f, { 1.f, .82f, .2f, .55f });
+            }
+        }
+    }
+
+    void updateTools(float dt) {
+        auto f = m_fields.self();
+        if (!m_player1 || m_player1->m_isDead || m_playerDied) return;
+        f->clock += dt;
+        auto pos = m_player1->getPosition();
+        int pct = std::clamp((int)this->getCurrentPercent(), 0, 100);
+
+        // trail and path samples
+        f->trail.push_back({ f->clock, pos });
+        while (!f->trail.empty() && f->clock - f->trail.front().first > 2.f) f->trail.pop_front();
+        if (f->path.empty() || std::abs(pos.x - f->path.back().x) > 6.f) f->path.push_back(pos);
+
+        // past best: say when you pass it
+        if (on("past-best") && fromStart() && m_level && !f->passedBest) {
+            int best = m_level->m_normalPercent.value();
+            if (best > 0 && best < 100 && pct > best) {
+                f->passedBest = true;
+                this->startPosLabel("Past your best");
+            }
+        }
+
+        // smart checkpoints: drop one just before a spot you keep dying at
+        if (on("smart-checkpoints") && m_isPracticeMode && m_player1->m_isOnGround) {
+            for (int hot = pct + 1; hot <= std::min(100, pct + 3); hot++) {
+                if (f->deathsAt[hot] >= 3 && !f->placedFor.count(hot)) {
+                    f->placedFor.insert(hot);
+                    this->markCheckpoint();
+                    this->startPosLabel("Checkpoint before your trouble spot");
+                    break;
+                }
+            }
+        }
+
+        // section drill: go back to your checkpoint when you clear the section
+        if (on("section-drill") && m_isPracticeMode && !f->drillQueued && pct >= (int)num("drill-end")) {
+            f->drillQueued = true;
+            Loader::get()->queueInMainThread([] { if (auto pl = PlayLayer::get()) pl->resetLevel(); });
+        }
+
+        // metronome
+        if (on("metronome")) {
+            float beat = 60.f / std::max(30.f, num("metronome-bpm"));
+            f->beatClock += dt;
+            if (f->beatClock >= beat) {
+                f->beatClock = std::fmod(f->beatClock, beat);
+                FMODAudioEngine::sharedEngine()->playEffect("counter003.ogg");
+            }
+        }
+    }
+
+    void toolLines(std::vector<std::string>& lines) {
+        auto f = m_fields.self();
+        auto const& runs = f->runs;
+        if (on("tilt-meter") && runs.size() >= 6) {
+            double all = 0, recent = 0;
+            for (int r : runs) all += r;
+            all /= runs.size();
+            for (size_t i = runs.size() - 5; i < runs.size(); i++) recent += runs[i];
+            recent /= 5.0;
+            char const* mood = recent >= all * .85 ? "Calm" : recent >= all * .6 ? "Shaky" : "Tilted, take a break";
+            lines.push_back(fmt::format("Tilt: {}", mood));
+        }
+        if (on("consistency") && runs.size() >= 5) {
+            int best = *std::max_element(runs.begin(), runs.end());
+            size_t from = runs.size() > 20 ? runs.size() - 20 : 0;
+            int good = 0;
+            for (size_t i = from; i < runs.size(); i++) if (runs[i] >= best * .8) good++;
+            lines.push_back(fmt::format("Consistency {}/{}", good, runs.size() - from));
+        }
+        if (on("click-stats")) {
+            double avg = f->holds ? f->holdMs / f->holds : 0;
+            lines.push_back(fmt::format("Clicks {}   hold {:.0f} ms", f->attemptClicks, avg));
+        }
+        if (on("warmup-tracker")) {
+            int s = (int)std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - f->sessionStart).count();
+            lines.push_back(s < 600 ? fmt::format("Warming up {}:{:02}", s / 60, s % 60) : std::string("Warmed up"));
+        }
+    }
+
+    void queueRecap() {
+        auto f = m_fields.self();
+        if (m_attempts < 3) return;
+        int s = (int)std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - f->sessionStart).count();
+        int worst = 0;
+        for (int i = 1; i <= 100; i++) if (f->deathsAt[i] > f->deathsAt[worst]) worst = i;
+        int best = f->runs.empty() ? 0 : *std::max_element(f->runs.begin(), f->runs.end());
+        std::string body = fmt::format(
+            "Played <cy>{}:{:02}</c> over <cy>{}</c> attempts.\nBest run from the start: <cg>{}%</c>\nMost deaths at <cr>{}%</c> ({} times)\n{} clicks",
+            s / 60, s % 60, (int)m_attempts, best, worst, f->deathsAt[worst], f->totalClicks);
+        std::string title = m_level ? std::string(m_level->m_levelName) : std::string("Session");
+
+        // show it once the next screen has loaded
+        auto node = CCNode::create();
+        SceneManager::get()->keepAcrossScenes(node);
+        node->runAction(CCSequence::create(CCDelayTime::create(1.f), CallFuncExt::create([node, title, body] {
+            FLAlertLayer::create(title.c_str(), body, "OK")->show();
+            SceneManager::get()->forget(node);
+            node->removeFromParent();
+        }), nullptr));
+    }
+
+    void jumpTo(int target) {
+        auto f = m_fields.self();
+        if (!m_isPracticeMode) { this->startPosLabel("Turn on practice mode first"); return; }
+        StartPosObject* pick = nullptr;
+        for (auto sp : f->startPositions) {
+            if (sp->getPositionX() / levelLength() * 100.f <= target + .5f) pick = sp;
+        }
+        if (!pick && !f->startPositions.empty()) pick = f->startPositions.front();
+        if (!pick) { this->startPosLabel("This level has no start positions to jump to"); return; }
+        this->switchToStartPosObject(pick);
+        this->startPosLabel(fmt::format("Jumped to {}%", (int)(pick->getPositionX() / levelLength() * 100.f)));
     }
 };
 
@@ -617,12 +937,24 @@ static void switchStartPos(int dir) {
     if (auto pl = PlayLayer::get()) static_cast<MenuPlayLayer*>(pl)->switchStart(dir);
 }
 
+static void redrawTools() {
+    if (auto pl = PlayLayer::get()) static_cast<MenuPlayLayer*>(pl)->drawTools();
+}
+
+static void jumpToSection() {
+    auto pl = PlayLayer::get();
+    if (!pl) { Notification::create("Open a level first", NotificationIcon::Info)->show(); return; }
+    static_cast<MenuPlayLayer*>(pl)->jumpTo((int)num("jump-to"));
+}
+
 class $modify(MenuClickCounter, GJBaseGameLayer) {
     void processQueuedButtons(float dt, bool clearInputQueue) {
         auto pl = PlayLayer::get();
         if (pl && static_cast<GJBaseGameLayer*>(pl) == this) {
             for (auto const& cmd : m_queuedButtons) {
-                if (cmd.m_isPush && cmd.m_button == PlayerButton::Jump) static_cast<MenuPlayLayer*>(pl)->countClick();
+                if (cmd.m_button != PlayerButton::Jump) continue;
+                if (cmd.m_isPush) static_cast<MenuPlayLayer*>(pl)->countClick();
+                else static_cast<MenuPlayLayer*>(pl)->countRelease();
             }
         }
         GJBaseGameLayer::processQueuedButtons(dt, clearInputQueue);

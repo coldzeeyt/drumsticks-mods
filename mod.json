@@ -5,9 +5,17 @@
 	},
 	"id": "drumstickgd.mods",
 	"name": "Drumstick's Mods",
-	"version": "v0.1.2",
+	"version": "v0.2.0",
 	"developer": "drumstickgd",
 	"description": "Install, update and configure all of Drumstick's mods.",
+	"settings": {
+		"auto-update": {
+			"type": "bool",
+			"name": "Auto-update",
+			"description": "Download new versions of Drumstick mods when the game starts.",
+			"default": true
+		}
+	},
 	"resources": {
 		"sprites": ["resources/*.png"]
 	}

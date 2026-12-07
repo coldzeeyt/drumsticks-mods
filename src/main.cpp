@@ -16,10 +16,12 @@ struct ModEntry {
     std::string id;
     std::string name;
     std::string description;
-    std::string version;
-    std::string download;
+    std::string repo;
     std::string icon;
+    std::string version;   // latest released version, from GitHub
+    std::string download;
     bool comingSoon = false;
+    bool hidden = false;
 };
 
 static char const* iconSprite(std::string const& icon) {
@@ -37,10 +39,151 @@ static std::optional<VersionInfo> parseVersion(std::string const& str) {
     return std::nullopt;
 }
 
+// The mod list plus the newest release of each mod, loaded once per session.
+struct Catalog {
+    bool loading = false;
+    bool loaded = false;
+    std::string error;
+    std::vector<ModEntry> entries;
+    int pending = 0;
+    std::vector<std::function<void()>> waiters;
+};
+static Catalog s_catalog;
+
+static void finishCatalog() {
+    s_catalog.loading = false;
+    s_catalog.loaded = true;
+    auto waiters = std::move(s_catalog.waiters);
+    s_catalog.waiters.clear();
+    for (auto& w : waiters) w();
+}
+
+static void loadCatalog(std::function<void()> done) {
+    if (s_catalog.loaded) { done(); return; }
+    s_catalog.waiters.push_back(std::move(done));
+    if (s_catalog.loading) return;
+    s_catalog.loading = true;
+
+    async::spawn(web::WebRequest().get(MANIFEST_URL), [](web::WebResponse res) {
+        if (!res.ok()) {
+            s_catalog.error = fmt::format("Couldn't load the mod list ({})", res.code());
+            finishCatalog();
+            return;
+        }
+        auto json = res.json();
+        if (json.isErr()) {
+            s_catalog.error = "The mod list is broken";
+            finishCatalog();
+            return;
+        }
+        auto value = json.unwrap();
+        auto mods = value["mods"].asArray();
+        if (mods.isErr()) {
+            s_catalog.error = "The mod list is broken";
+            finishCatalog();
+            return;
+        }
+        for (auto& m : mods.unwrap()) {
+            ModEntry e;
+            e.id = m["id"].asString().unwrapOr("");
+            e.name = m["name"].asString().unwrapOr(e.id);
+            e.description = m["description"].asString().unwrapOr("");
+            e.repo = m["repo"].asString().unwrapOr("");
+            e.icon = m["icon"].asString().unwrapOr("");
+            e.comingSoon = m["coming-soon"].asBool().unwrapOr(false);
+            e.hidden = m["hidden"].asBool().unwrapOr(false);
+            if (!e.id.empty()) s_catalog.entries.push_back(std::move(e));
+        }
+
+        s_catalog.pending = 0;
+        for (auto const& e : s_catalog.entries) if (!e.repo.empty() && !e.comingSoon) s_catalog.pending++;
+        if (s_catalog.pending == 0) { finishCatalog(); return; }
+
+        for (size_t i = 0; i < s_catalog.entries.size(); i++) {
+            auto const& e = s_catalog.entries[i];
+            if (e.repo.empty() || e.comingSoon) continue;
+            auto url = fmt::format("https://api.github.com/repos/coldzeeyt/{}/releases/latest", e.repo);
+            async::spawn(
+                web::WebRequest().header("Accept", "application/vnd.github+json").userAgent("drumstick-mods").get(url),
+                [i](web::WebResponse res) {
+                    if (res.ok()) {
+                        if (auto json = res.json(); json.isOk()) {
+                            auto tag = json.unwrap()["tag_name"].asString().unwrapOr("");
+                            auto& e = s_catalog.entries[i];
+                            if (!tag.empty()) {
+                                e.version = tag.starts_with("v") ? tag.substr(1) : tag;
+                                e.download = fmt::format(
+                                    "https://github.com/coldzeeyt/{}/releases/download/{}/{}.geode", e.repo, tag, e.id
+                                );
+                            }
+                        }
+                    }
+                    if (--s_catalog.pending == 0) finishCatalog();
+                }
+            );
+        }
+    });
+}
+
+static bool hasUpdate(ModEntry const& e) {
+    auto installed = Loader::get()->getInstalledMod(e.id);
+    auto latest = parseVersion(e.version);
+    return installed && latest && installed->getVersion() < *latest;
+}
+
+// Downloads one mod into the mods folder. `done` gets whether it worked.
+static void downloadMod(ModEntry const& e, std::function<void(bool)> done) {
+    std::string id = e.id;
+    async::spawn(web::WebRequest().get(e.download), [id, done = std::move(done)](web::WebResponse res) {
+        if (!res.ok()) { done(false); return; }
+        auto path = dirs::getModsDir() / (id + ".geode");
+        if (res.into(path).isErr()) { done(false); return; }
+        s_pendingRestart.insert(id);
+        done(true);
+    });
+}
+
+static void promptRestart(std::string const& message) {
+    createQuickPopup("Drumstick's Mods", message, "Later", "Restart", [](FLAlertLayer*, bool restart) {
+        if (restart) utils::game::restart(true);
+    });
+}
+
+// Updates every installed Drumstick mod that has a newer release, one at a time.
+static void autoUpdate() {
+    loadCatalog([] {
+        auto queue = std::make_shared<std::vector<ModEntry>>();
+        for (auto const& e : s_catalog.entries) {
+            if (!e.download.empty() && hasUpdate(e) && !s_pendingRestart.contains(e.id)) queue->push_back(e);
+        }
+        if (queue->empty()) return;
+
+        auto names = std::make_shared<std::vector<std::string>>();
+        auto step = std::make_shared<std::function<void()>>();
+        *step = [queue, names, step] {
+            if (queue->empty()) {
+                if (!names->empty()) {
+                    std::string list;
+                    for (auto const& n : *names) list += (list.empty() ? "" : ", ") + n;
+                    promptRestart(fmt::format("Updated <cg>{}</c>. Restart to use the new version.", list));
+                }
+                *step = nullptr; // break the self-reference
+                return;
+            }
+            auto e = queue->back();
+            queue->pop_back();
+            downloadMod(e, [e, names, step](bool ok) {
+                if (ok) names->push_back(e.name);
+                else log::warn("auto-update of {} failed", e.id);
+                if (*step) (*step)();
+            });
+        };
+        (*step)();
+    });
+}
+
 class DrumstickPopup : public Popup {
 protected:
-    async::TaskHolder<web::WebResponse> m_manifestTask;
-    async::TaskHolder<web::WebResponse> m_downloadTask;
     LoadingSpinner* m_spinner = nullptr;
     ScrollLayer* m_list = nullptr;
     std::vector<ModEntry> m_entries;
@@ -53,10 +196,8 @@ protected:
         m_spinner = LoadingSpinner::create(36.f);
         m_mainLayer->addChildAtPosition(m_spinner, Anchor::Center, ccp(0, -12));
 
-        m_manifestTask.spawn(
-            web::WebRequest().get(MANIFEST_URL),
-            [this](web::WebResponse res) { this->onManifest(std::move(res)); }
-        );
+        Ref<DrumstickPopup> self = this;
+        loadCatalog([self] { self->onCatalog(); });
         return true;
     }
 
@@ -67,33 +208,13 @@ protected:
         m_mainLayer->addChildAtPosition(label, Anchor::Center, ccp(0, -10));
     }
 
-    void onManifest(web::WebResponse res) {
-        if (!res.ok()) {
-            this->showMessage(fmt::format("Couldn't load the mod list ({})", res.code()));
+    void onCatalog() {
+        if (!s_catalog.error.empty()) {
+            this->showMessage(s_catalog.error);
             return;
         }
-        auto json = res.json();
-        if (json.isErr()) {
-            this->showMessage("The mod list is broken");
-            return;
-        }
-        auto value = json.unwrap();
-        auto mods = value["mods"].asArray();
-        if (mods.isErr()) {
-            this->showMessage("The mod list is broken");
-            return;
-        }
-        for (auto& m : mods.unwrap()) {
-            ModEntry e;
-            e.id = m["id"].asString().unwrapOr("");
-            e.name = m["name"].asString().unwrapOr(e.id);
-            e.description = m["description"].asString().unwrapOr("");
-            e.version = m["version"].asString().unwrapOr("0.0.0");
-            e.download = m["download"].asString().unwrapOr("");
-            e.icon = m["icon"].asString().unwrapOr("");
-            e.comingSoon = m["coming-soon"].asBool().unwrapOr(false);
-            if (!e.id.empty()) m_entries.push_back(std::move(e));
-        }
+        m_entries.clear();
+        for (auto const& e : s_catalog.entries) if (!e.hidden) m_entries.push_back(e);
         if (m_spinner) m_spinner->setVisible(false);
         this->buildList();
     }
@@ -157,9 +278,8 @@ protected:
         row->addChild(desc);
 
         auto installed = Loader::get()->getInstalledMod(e.id);
-        auto latest = parseVersion(e.version);
         bool pending = s_pendingRestart.contains(e.id);
-        bool hasUpdate = installed && latest && installed->getVersion() < *latest;
+        bool updateReady = hasUpdate(e);
 
         std::string status;
         ccColor3B statusColor = { 200, 200, 200 };
@@ -173,13 +293,13 @@ protected:
         else if (installed) {
             status = fmt::format("Installed {}", installed->getVersion().toVString());
             statusColor = { 120, 255, 120 };
-            if (hasUpdate) {
+            if (updateReady) {
                 status += fmt::format(" (v{} out)", e.version);
                 statusColor = { 255, 210, 80 };
             }
         }
         else {
-            status = fmt::format("Not installed (v{})", e.version);
+            status = e.version.empty() ? "Not installed" : fmt::format("Not installed (v{})", e.version);
         }
         auto statusLabel = leftLabel(status, "goldFont.fnt", .42f, { textX, height / 2.f - 16.f });
         statusLabel->setColor(statusColor);
@@ -202,7 +322,7 @@ protected:
                 btn->setTag((int)index);
                 menu->addChild(btn);
             }
-            if (!e.download.empty() && (!installed || hasUpdate)) {
+            if (!e.download.empty() && (!installed || updateReady)) {
                 auto spr = ButtonSprite::create(installed ? "Update" : "Install", "goldFont.fnt", "GJ_button_01.png", .7f);
                 auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(DrumstickPopup::onInstall));
                 btn->setTag((int)index);
@@ -222,39 +342,19 @@ protected:
 
     void onInstall(CCObject* sender) {
         if (m_downloading) return;
-        auto index = static_cast<CCNode*>(sender)->getTag();
-        auto const& e = m_entries.at(index);
+        auto e = m_entries.at(static_cast<CCNode*>(sender)->getTag());
         m_downloading = true;
         Notification::create(fmt::format("Downloading {}...", e.name), NotificationIcon::Loading)->show();
-
-        std::string id = e.id;
-        std::string name = e.name;
-        m_downloadTask.spawn(
-            web::WebRequest().get(e.download),
-            [this, id, name](web::WebResponse res) {
-                m_downloading = false;
-                if (!res.ok()) {
-                    Notification::create(fmt::format("Download failed ({})", res.code()), NotificationIcon::Error)->show();
-                    return;
-                }
-                auto path = dirs::getModsDir() / (id + ".geode");
-                auto written = res.into(path);
-                if (written.isErr()) {
-                    Notification::create("Couldn't save the mod file", NotificationIcon::Error)->show();
-                    return;
-                }
-                s_pendingRestart.insert(id);
-                this->buildList();
-                createQuickPopup(
-                    "Installed",
-                    fmt::format("<cg>{}</c> is downloaded. Restart the game to load it.", name),
-                    "Later", "Restart",
-                    [](FLAlertLayer*, bool restart) {
-                        if (restart) utils::game::restart(true);
-                    }
-                );
+        Ref<DrumstickPopup> self = this;
+        downloadMod(e, [self, e](bool ok) {
+            self->m_downloading = false;
+            if (!ok) {
+                Notification::create(fmt::format("Couldn't download {}", e.name), NotificationIcon::Error)->show();
+                return;
             }
-        );
+            self->buildList();
+            promptRestart(fmt::format("<cg>{}</c> is downloaded. Restart the game to load it.", e.name));
+        });
     }
 
 public:
@@ -280,6 +380,12 @@ class $modify(DrumstickMenuLayer, MenuLayer) {
         btn->setID("drumstick-button"_spr);
         bottomMenu->addChild(btn);
         bottomMenu->updateLayout();
+
+        static bool checkedForUpdates = false;
+        if (!checkedForUpdates && Mod::get()->getSettingValue<bool>("auto-update")) {
+            checkedForUpdates = true;
+            autoUpdate();
+        }
         return true;
     }
 

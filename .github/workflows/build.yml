@@ -51,6 +51,9 @@ jobs:
           - path: editor-mod
             tag-prefix: "editor-mod-"
             latest: false
+          - path: warm-up
+            tag-prefix: "warm-up-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 

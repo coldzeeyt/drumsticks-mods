@@ -93,6 +93,14 @@
 			"repo": "drumsticks-mods",
 			"tag-prefix": "emote-mod",
 			"icon": "emote"
+		},
+		{
+			"id": "drumstickgd.warm-up",
+			"name": "Warm-up",
+			"description": "Skill test, skill profile and warm-up levels",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "warm-up",
+			"icon": "warm-up"
 		}
 	]
 }

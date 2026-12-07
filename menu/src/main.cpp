@@ -256,8 +256,8 @@ static void redrawTools();
 
 static std::vector<std::string> const DRUMSTICK_MODS = {
     "drumstickgd.mods", "drumstickgd.arena", "drumstickgd.versus", "drumstickgd.live-overlay",
-    "drumstickgd.replay-mod", "drumstickgd.ghost-mod", "drumstickgd.death-map", "drumstickgd.death-tracker",
-    "drumstickgd.loop-mod", "drumstickgd.emote-mod", "drumstickgd.editor-mod",
+    "drumstickgd.replay-mod", "drumstickgd.death-tracker",
+    "drumstickgd.emote-mod", "drumstickgd.editor-mod",
 };
 
 class DrumstickMenu : public Popup {

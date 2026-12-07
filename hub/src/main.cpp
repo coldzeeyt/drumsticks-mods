@@ -28,9 +28,6 @@ struct ModEntry {
 static char const* iconSprite(std::string const& icon) {
     if (icon == "replay") return "replay.png"_spr;
     if (icon == "emote") return "emote.png"_spr;
-    if (icon == "death-map") return "death-map.png"_spr;
-    if (icon == "loop") return "loop.png"_spr;
-    if (icon == "ghost") return "ghost.png"_spr;
     if (icon == "versus") return "versus.png"_spr;
     if (icon == "live") return "live.png"_spr;
     if (icon == "arena") return "arena.png"_spr;

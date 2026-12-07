@@ -21,15 +21,6 @@ jobs:
           - path: replay-mod
             tag-prefix: "replay-mod-"
             latest: false
-          - path: ghost-mod
-            tag-prefix: "ghost-mod-"
-            latest: false
-          - path: death-map
-            tag-prefix: "death-map-"
-            latest: false
-          - path: loop-mod
-            tag-prefix: "loop-mod-"
-            latest: false
           - path: emote-mod
             tag-prefix: "emote-mod-"
             latest: false

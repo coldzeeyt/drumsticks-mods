@@ -55,36 +55,12 @@
 			"icon": "replay"
 		},
 		{
-			"id": "drumstickgd.ghost-mod",
-			"name": "Ghost Mod",
-			"description": "Race a ghost of your best run",
-			"repo": "drumsticks-mods",
-			"tag-prefix": "ghost-mod",
-			"icon": "ghost"
-		},
-		{
-			"id": "drumstickgd.death-map",
-			"name": "Death Map",
-			"description": "See where you die most",
-			"repo": "drumsticks-mods",
-			"tag-prefix": "death-map",
-			"icon": "death-map"
-		},
-		{
 			"id": "drumstickgd.death-tracker",
 			"name": "Death Tracker",
 			"description": "Your death map and stats when you beat a level",
 			"repo": "drumsticks-mods",
 			"tag-prefix": "death-tracker",
 			"icon": "death-tracker"
-		},
-		{
-			"id": "drumstickgd.loop-mod",
-			"name": "Loop Mod",
-			"description": "Loop a section until it's consistent",
-			"repo": "drumsticks-mods",
-			"tag-prefix": "loop-mod",
-			"icon": "loop"
 		},
 		{
 			"id": "drumstickgd.emote-mod",

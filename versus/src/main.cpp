@@ -12,7 +12,7 @@
 
 using namespace geode::prelude;
 
-static constexpr auto SERVER = "https://versus-production-fcf6a981.up.railway.app";
+static constexpr auto SERVER = "https://drumsticks-arena.up.railway.app";
 
 // ---------------------------------------------------------------------------
 // Server access

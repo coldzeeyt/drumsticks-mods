@@ -6,7 +6,6 @@
 #include <Geode/modify/GameManager.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/utils/Keyboard.hpp>
-#include <Geode/ui/SceneManager.hpp>
 
 #include <chrono>
 #include <ctime>
@@ -910,13 +909,13 @@ class $modify(MenuPlayLayer, PlayLayer) {
         std::string title = m_level ? std::string(m_level->m_levelName) : std::string("Session");
 
         // show it once the next screen has loaded
+        // a detached node keeps the timer alive while the scene changes
         auto node = CCNode::create();
-        SceneManager::get()->keepAcrossScenes(node);
-        node->runAction(CCSequence::create(CCDelayTime::create(1.f), CallFuncExt::create([node, title, body] {
+        node->retain();
+        CCDirector::get()->getActionManager()->addAction(CCSequence::create(CCDelayTime::create(1.f), CallFuncExt::create([node, title, body] {
             FLAlertLayer::create(title.c_str(), body, "OK")->show();
-            SceneManager::get()->forget(node);
-            node->removeFromParent();
-        }), nullptr));
+            node->release();
+        }), nullptr), node, false);
     }
 
     void jumpTo(int target) {

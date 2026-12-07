@@ -5,6 +5,9 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GameManager.hpp>
 #include <Geode/modify/CCTextInputNode.hpp>
+#include <Geode/modify/CCCircleWave.hpp>
+#include <Geode/modify/EditLevelLayer.hpp>
+#include <Geode/modify/LevelInfoLayer.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/utils/Keyboard.hpp>
 
@@ -36,6 +39,7 @@ static std::vector<Hack> const& hacks() {
         { "noclip", "Noclip", "Player", true },
         { "speedhack", "Speedhack", "Player", true },
         { "speed", "Speed", "Player", true, Kind::Number, .1f, 4.f, .1f, 1.f },
+        { "speedhack-audio", "Speedhack Audio", "Player", true },
         { "jump-hack", "Jump Hack", "Player", true },
         { "hitboxes", "Show Hitboxes", "Player", true },
         { "hitboxes-death", "Show Hitboxes on Death", "Player", false },
@@ -45,12 +49,17 @@ static std::vector<Hack> const& hacks() {
 
         { "startpos-switcher", "Startpos Switcher (Q / E)", "Level", false },
         { "confirm-exit", "Confirm Exit", "Level", false },
+        { "confirm-restart", "Confirm Restart", "Level", false },
+        { "confirm-practice", "Confirm Practice", "Level", false },
+        { "restart-level", "Restart Level", "Level", false, Kind::Action },
         { "no-death-effect", "No Death Effect", "Level", false },
         { "safe-mode", "Safe Mode", "Level", false },
         { "auto-safe-mode", "Auto Safe Mode", "Level", false },
 
         { "no-shake", "No Shake", "Visual", false },
         { "no-mirror", "No Mirror", "Visual", false },
+        { "no-circles", "No Circle Effects", "Visual", false },
+        { "no-new-best", "No New Best Popup", "Visual", false },
         { "hide-player", "Hide Player", "Visual", false },
         { "hide-pause-button", "Hide Pause Button", "Visual", false },
         { "hide-attempts", "Hide Attempt Count", "Visual", false },
@@ -91,6 +100,8 @@ static std::vector<Hack> const& hacks() {
 
         { "unlock-icons", "Unlock Icons", "Bypass", true },
         { "text-length", "Text Length Bypass", "Bypass", false },
+        { "verify-hack", "Verify Hack", "Creator", true },
+        { "copy-hack", "Copy Hack", "Creator", true },
         { "char-filter", "Character Filter Bypass", "Bypass", false },
 
         { "smart-checkpoints", "Smart Checkpoints", "Practice", false },
@@ -150,6 +161,9 @@ static double s_defaultInterval = 0;
 static void applyGlobal() {
     auto director = CCDirector::get();
     director->getScheduler()->setTimeScale(on("speedhack") ? num("speed") : 1.f);
+    if (auto fmod = FMODAudioEngine::sharedEngine(); fmod && fmod->m_globalChannel) {
+        fmod->m_globalChannel->setPitch(on("speedhack") && on("speedhack-audio") ? num("speed") : 1.f);
+    }
     if (s_defaultInterval == 0) s_defaultInterval = director->getAnimationInterval();
     if (on("fps-bypass")) director->setAnimationInterval(1.0 / std::max(30.f, num("fps")));
     else director->setAnimationInterval(s_defaultInterval);
@@ -477,6 +491,12 @@ protected:
         else if (id == "input-lag-test") {
             if (auto test = InputLagTest::create()) test->show();
         }
+        else if (id == "restart-level") {
+            auto pl = PlayLayer::get();
+            if (!pl) { Notification::create("Open a level first", NotificationIcon::Info)->show(); return; }
+            this->onClose(nullptr);
+            pl->resetLevel();
+        }
         else if (id == "jump-section") {
             jumpToSection();
         }
@@ -600,6 +620,32 @@ class $modify(MenuTextInput, CCTextInputNode) {
     }
 };
 
+class $modify(MenuCircleWave, CCCircleWave) {
+    bool init(float startRadius, float endRadius, float duration, bool fadeIn, bool easeOut) {
+        if (!CCCircleWave::init(startRadius, endRadius, duration, fadeIn, easeOut)) return false;
+        if (on("no-circles")) this->setVisible(false);
+        return true;
+    }
+};
+
+class $modify(MenuEditLevelLayer, EditLevelLayer) {
+    void onShare(CCObject* sender) {
+        if (on("verify-hack") && m_level) {
+            m_level->m_isVerified = true;
+            m_level->m_isVerifiedRaw = true;
+        }
+        EditLevelLayer::onShare(sender);
+    }
+};
+
+class $modify(MenuLevelInfoLayer, LevelInfoLayer) {
+    bool init(GJGameLevel* level, bool challenge) {
+        // a password of 1 means anyone can copy the level
+        if (on("copy-hack") && level) level->m_password = 1;
+        return LevelInfoLayer::init(level, challenge);
+    }
+};
+
 class $modify(MenuGameManager, GameManager) {
     bool isIconUnlocked(int id, IconType type) {
         if (on("unlock-icons")) return true;
@@ -720,6 +766,16 @@ class $modify(MenuPlayLayer, PlayLayer) {
         PlayLayer::destroyPlayer(player, object);
         if (!wasDead && m_playerDied && object != m_anticheatSpike) this->recordDeath();
         if (on("hitboxes-death") && object != m_anticheatSpike) this->showHitboxes();
+    }
+
+    void showNewBest(bool newReward, int orbs, int diamonds, bool demonKey, bool noRetry, bool noTitle) {
+        if (on("no-new-best")) return;
+        PlayLayer::showNewBest(newReward, orbs, diamonds, demonKey, noRetry, noTitle);
+    }
+
+    void spawnCircle() {
+        if (on("no-circles")) return;
+        PlayLayer::spawnCircle();
     }
 
     void startPosLabel(std::string const& text) {
@@ -1193,6 +1249,42 @@ class $modify(MenuPauseLayer, PauseLayer) {
 
     void onDrumstickMenu(CCObject*) {
         DrumstickMenu::toggleOpen();
+    }
+
+    // asks first, then calls the original button once you say yes
+    template <class F>
+    bool confirmFirst(char const* hack, bool& confirmed, char const* title, char const* text, char const* yes, F redo) {
+        if (!on(hack) || confirmed) { confirmed = false; return false; }
+        createQuickPopup(title, text, "Cancel", yes, [&confirmed, redo](FLAlertLayer*, bool ok) {
+            if (!ok) return;
+            confirmed = true;
+            redo();
+        });
+        return true;
+    }
+
+    void onRestart(CCObject* sender) {
+        static bool confirmed = false;
+        Ref<PauseLayer> self = this;
+        if (this->confirmFirst("confirm-restart", confirmed, "Restart?", "Your attempt starts over.", "Restart",
+            [self, sender] { static_cast<MenuPauseLayer*>(self.data())->onRestart(sender); })) return;
+        PauseLayer::onRestart(sender);
+    }
+
+    void onRestartFull(CCObject* sender) {
+        static bool confirmed = false;
+        Ref<PauseLayer> self = this;
+        if (this->confirmFirst("confirm-restart", confirmed, "Restart?", "Your attempt starts over.", "Restart",
+            [self, sender] { static_cast<MenuPauseLayer*>(self.data())->onRestartFull(sender); })) return;
+        PauseLayer::onRestartFull(sender);
+    }
+
+    void onPracticeMode(CCObject* sender) {
+        static bool confirmed = false;
+        Ref<PauseLayer> self = this;
+        if (this->confirmFirst("confirm-practice", confirmed, "Practice mode?", "Switch to practice mode.", "Switch",
+            [self, sender] { static_cast<MenuPauseLayer*>(self.data())->onPracticeMode(sender); })) return;
+        PauseLayer::onPracticeMode(sender);
     }
 
     void onQuit(CCObject* sender) {

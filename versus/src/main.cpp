@@ -383,7 +383,7 @@ public:
 // Light up the Versus button and make it open the popup
 
 static void brighten(CCNode* node) {
-    if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(node)) rgba->setColor({ 255, 255, 255 });
+    if (auto rgba = typeinfo_cast<CCRGBAProtocol*>(node)) rgba->setColor(ccColor3B { 255, 255, 255 });
     if (auto children = node->getChildren()) {
         for (auto child : CCArrayExt<CCNode*>(children)) brighten(child);
     }

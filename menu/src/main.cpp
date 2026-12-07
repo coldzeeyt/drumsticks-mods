@@ -7,7 +7,6 @@
 #include <Geode/modify/CCTextInputNode.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/utils/Keyboard.hpp>
-#include <Windows.h>
 
 #include <chrono>
 #include <ctime>
@@ -111,7 +110,6 @@ static std::vector<Hack> const& hacks() {
         { "metronome", "Click Metronome", "Stats", false },
         { "metronome-bpm", "Metronome BPM", "Stats", false, Kind::Number, 60.f, 300.f, 5.f, 120.f },
         { "input-lag-test", "Input Lag Test", "Stats", false, Kind::Action },
-        { "open-warmup", "Drumstick's Warm-up", "Stats", false, Kind::Action },
     };
     return list;
 }
@@ -245,7 +243,7 @@ static void redrawTools();
 static std::vector<std::string> const DRUMSTICK_MODS = {
     "drumstickgd.mods", "drumstickgd.arena", "drumstickgd.versus", "drumstickgd.live-overlay",
     "drumstickgd.replay-mod", "drumstickgd.ghost-mod", "drumstickgd.death-map", "drumstickgd.death-tracker",
-    "drumstickgd.loop-mod", "drumstickgd.emote-mod", "drumstickgd.editor-mod", "drumstickgd.warm-up",
+    "drumstickgd.loop-mod", "drumstickgd.emote-mod", "drumstickgd.editor-mod",
 };
 
 class DrumstickMenu : public Popup {
@@ -478,16 +476,6 @@ protected:
         }
         else if (id == "input-lag-test") {
             if (auto test = InputLagTest::create()) test->show();
-        }
-        else if (id == "open-warmup") {
-            auto dll = GetModuleHandleA("drumstickgd.warm-up.dll");
-            auto open = dll ? reinterpret_cast<void (*)()>(GetProcAddress(dll, "drumstickOpenWarmup")) : nullptr;
-            if (!open) {
-                Notification::create("Install Drumstick's Warm-up from the hub", NotificationIcon::Info)->show();
-                return;
-            }
-            this->onClose(nullptr);
-            open();
         }
         else if (id == "jump-section") {
             jumpToSection();

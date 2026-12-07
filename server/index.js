@@ -403,13 +403,6 @@ Object.assign(routes, arena.postRoutes);
 http.createServer((req, res) => {
   if (req.method === 'GET') {
     if (req.url === '/health') return send(res, 200, { ok: true });
-    if (req.url.startsWith('/warmup-level')) {
-      // Drumstick's Warm-up: a real rated level that fits your skill test score
-      const skill = Number(new URL(req.url, 'http://x').searchParams.get('skill')) || 0;
-      const tier = skill < 75 ? 'Bronze' : skill < 85 ? 'Silver' : skill < 90 ? 'Gold' : skill < 94 ? 'Platinum' : skill < 97 ? 'Diamond' : 'Champion';
-      pickLevel(tier).then(level => send(res, level ? 200 : 502, level ? { ...level, tier } : { error: 'GD servers did not answer' }));
-      return;
-    }
     if (req.url.startsWith('/api/')) {
       const out = arena.getRoutes(req.url);
       if (!out) return send(res, 404, { error: 'Not found' });

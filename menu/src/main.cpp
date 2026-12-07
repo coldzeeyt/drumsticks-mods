@@ -627,6 +627,7 @@ class $modify(MenuPlayLayer, PlayLayer) {
         int bestRun = 0;
         int runStart = 0;
         bool drawingHitboxes = false;
+        bool debugWasOn = false;
         bool forcedTestMode = false;
         bool savedTestMode = false;
         // noclip stats
@@ -663,6 +664,7 @@ class $modify(MenuPlayLayer, PlayLayer) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
         auto f = m_fields.self();
         f->sessionStart = std::chrono::steady_clock::now();
+        f->debugWasOn = m_isDebugDrawEnabled;
         clearCheated();
 
         f->statusFont = -1;
@@ -697,6 +699,20 @@ class $modify(MenuPlayLayer, PlayLayer) {
         return true;
     }
 
+    // PlayLayer has its own version of this, so the hitbox options have to answer here
+    bool shouldDrawDebugHitboxes() {
+        if (on("hitboxes")) return true;
+        if (on("hitboxes-death") && m_playerDied) return true;
+        return PlayLayer::shouldDrawDebugHitboxes();
+    }
+
+    void showHitboxes() {
+        if (!m_debugDrawNode) return;
+        m_isDebugDrawEnabled = true;
+        m_debugDrawNode->setVisible(true);
+        this->updateDebugDraw();
+    }
+
     void destroyPlayer(PlayerObject* player, GameObject* object) {
         if (on("noclip") && object != m_anticheatSpike) {
             auto f = m_fields.self();
@@ -707,10 +723,7 @@ class $modify(MenuPlayLayer, PlayLayer) {
         bool wasDead = m_playerDied;
         PlayLayer::destroyPlayer(player, object);
         if (!wasDead && m_playerDied && object != m_anticheatSpike) this->recordDeath();
-        if (on("hitboxes-death") && object != m_anticheatSpike && m_debugDrawNode) {
-            m_debugDrawNode->setVisible(true);
-            this->updateDebugDraw();
-        }
+        if (on("hitboxes-death") && object != m_anticheatSpike) this->showHitboxes();
     }
 
     void startPosLabel(std::string const& text) {
@@ -750,13 +763,14 @@ class $modify(MenuPlayLayer, PlayLayer) {
         // hitboxes
         bool draw = on("hitboxes") || (on("hitboxes-death") && m_playerDied);
         if (draw && m_debugDrawNode) {
-            m_debugDrawNode->setVisible(true);
-            this->updateDebugDraw();
+            this->showHitboxes();
             f->drawingHitboxes = true;
         }
-        else if (f->drawingHitboxes && m_debugDrawNode && !this->shouldDebugDraw()) {
-            m_debugDrawNode->clear();
+        else if (f->drawingHitboxes && m_debugDrawNode) {
             f->drawingHitboxes = false;
+            m_isDebugDrawEnabled = f->debugWasOn;
+            m_debugDrawNode->clear();
+            if (m_isDebugDrawEnabled) this->updateDebugDraw();
         }
 
         if (m_player1) m_player1->setVisible(!on("hide-player"));

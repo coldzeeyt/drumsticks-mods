@@ -3,6 +3,8 @@
 #include <Geode/utils/Keyboard.hpp>
 
 #include <filesystem>
+#include <algorithm>
+#include <cctype>
 
 using namespace geode::prelude;
 
@@ -16,16 +18,33 @@ static int numberFor(enumKeyCodes key) {
     return 0;
 }
 
-static void playEmote(int n) {
-    for (auto ext : { "mp3", "ogg", "wav" }) {
-        auto path = soundsDir() / fmt::format("{}.{}", n, ext);
-        std::error_code ec;
-        if (std::filesystem::exists(std::filesystem::path(path.string()), ec)) {
-            float volume = (float)Mod::get()->getSettingValue<double>("volume");
-            FMODAudioEngine::sharedEngine()->playEffect(path.string(), 1.f, 0.f, volume);
-            return;
-        }
+// Finds the clip for a number: any audio file whose name starts with that number,
+// so "1.mp3", "1 scream.mp3" and Windows' hidden "1.mp3.mp3" all work.
+static std::optional<std::filesystem::path> findClip(int n) {
+    std::error_code ec;
+    std::filesystem::path dir(soundsDir().string());
+    auto prefix = std::to_string(n);
+    for (auto const& entry : std::filesystem::directory_iterator(dir, ec)) {
+        if (!entry.is_regular_file(ec)) continue;
+        auto name = entry.path().filename().string();
+        if (!name.starts_with(prefix)) continue;
+        if (name.size() > prefix.size() && std::isdigit((unsigned char)name[prefix.size()])) continue;
+        auto ext = entry.path().extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+        if (ext == ".mp3" || ext == ".ogg" || ext == ".wav") return entry.path();
     }
+    return std::nullopt;
+}
+
+static void playEmote(int n) {
+    auto clip = findClip(n);
+    if (!clip) {
+        Notification::create(fmt::format("No sound for {} yet. Add one in the pause menu's emote folder", n),
+            NotificationIcon::Info, 1.5f)->show();
+        return;
+    }
+    log::info("playing emote {}: {}", n, clip->string());
+    FMODAudioEngine::sharedEngine()->playEffect(clip->string());
 }
 
 $on_mod(Loaded) {

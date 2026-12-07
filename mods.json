@@ -15,6 +15,14 @@
 			"icon": "versus"
 		},
 		{
+			"id": "drumstickgd.live-overlay",
+			"name": "Live Overlay",
+			"description": "OBS stream overlay, one Browser Source",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "live-overlay",
+			"icon": "live"
+		},
+		{
 			"id": "drumstickgd.replay-mod",
 			"name": "Replay Mod",
 			"description": "Replays your runs exactly, for showcases",

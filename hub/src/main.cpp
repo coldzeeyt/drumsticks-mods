@@ -32,6 +32,7 @@ static char const* iconSprite(std::string const& icon) {
     if (icon == "loop") return "loop.png"_spr;
     if (icon == "ghost") return "ghost.png"_spr;
     if (icon == "versus") return "versus.png"_spr;
+    if (icon == "live") return "live.png"_spr;
     return "drumsticks.png"_spr;
 }
 

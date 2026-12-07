@@ -36,6 +36,9 @@ jobs:
           - path: versus
             tag-prefix: "versus-"
             latest: false
+          - path: live-overlay
+            tag-prefix: "live-overlay-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 

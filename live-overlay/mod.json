@@ -1,0 +1,24 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.live-overlay",
+	"name": "Drumstick's Live Overlay",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "A live stream overlay for OBS: add http://localhost:7272 as a Browser Source.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
+	"settings": {
+		"port": {
+			"type": "int",
+			"name": "Port",
+			"description": "The overlay lives at http://localhost:<port>. Change it only if 7272 is taken. Restart GD after changing.",
+			"default": 7272,
+			"min": 1024,
+			"max": 65535
+		}
+	}
+}

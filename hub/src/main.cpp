@@ -213,6 +213,15 @@ protected:
         m_spinner = LoadingSpinner::create(36.f);
         m_mainLayer->addChildAtPosition(m_spinner, Anchor::Center, ccp(0, -12));
 
+        // the hub's own settings (auto-update), top right of the frame
+        auto box = m_bgSprite->boundingBox();
+        auto gearMenu = CCMenu::create();
+        gearMenu->setPosition({ box.getMaxX() - 24.f, box.getMaxY() - 24.f });
+        m_mainLayer->addChild(gearMenu, 10);
+        auto gear = CCSprite::createWithSpriteFrameName("GJ_optionsBtn_001.png");
+        gear->setScale(.5f);
+        gearMenu->addChild(CCMenuItemSpriteExtra::create(gear, this, menu_selector(DrumstickPopup::onHubSettings)));
+
         Ref<DrumstickPopup> self = this;
         loadCatalog([self] { self->onCatalog(); });
         return true;
@@ -335,7 +344,8 @@ protected:
         row->addChild(menu);
 
         if (!e.comingSoon && !pending) {
-            if (installed && Loader::get()->getLoadedMod(e.id)) {
+            auto loaded = Loader::get()->getLoadedMod(e.id);
+            if (installed && loaded && loaded->hasSettings()) {
                 auto gear = CCSprite::createWithSpriteFrameName("GJ_optionsBtn_001.png");
                 gear->setScale(.55f);
                 auto btn = CCMenuItemSpriteExtra::create(gear, this, menu_selector(DrumstickPopup::onSettings));
@@ -351,6 +361,10 @@ protected:
         }
         menu->updateLayout();
         return row;
+    }
+
+    void onHubSettings(CCObject*) {
+        openSettingsPopup(Mod::get());
     }
 
     void onSettings(CCObject* sender) {

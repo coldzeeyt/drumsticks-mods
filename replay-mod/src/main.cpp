@@ -130,13 +130,17 @@ static void clearClickMarks() {
 class $modify(ReplayBaseLayer, GJBaseGameLayer) {
     void markClick(PlayerObject* player) {
         if (!player || !m_objectLayer) return;
+        if (!Mod::get()->getSettingValue<bool>("show-click-circles")) return;
         if (!g.clickLayer) {
             g.clickLayer = CCNode::create();
             g.clickLayer->setID("click-marks"_spr);
             m_objectLayer->addChild(g.clickLayer, 9999);
         }
         auto dot = CCDrawNode::create();
-        dot->drawCircle(player->getPosition(), 7.f, { 1.f, 1.f, 1.f, .9f }, 2.f, { 0.f, 0.f, 0.f, .55f }, 24);
+        float size = (float)Mod::get()->getSettingValue<double>("circle-size");
+        auto col = Mod::get()->getSettingValue<ccColor3B>("circle-color");
+        dot->drawCircle(player->getPosition(), size, { col.r / 255.f, col.g / 255.f, col.b / 255.f, .9f },
+            std::max(1.5f, size * .28f), { 0.f, 0.f, 0.f, .55f }, 24);
         g.clickLayer->addChild(dot);
     }
 

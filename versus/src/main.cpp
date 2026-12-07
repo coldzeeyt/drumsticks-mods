@@ -435,8 +435,26 @@ class $modify(VersusCreatorLayer, CreatorLayer) {
     bool init() {
         if (!CreatorLayer::init()) return false;
         if (auto btn = findButton(this, menu_selector(CreatorLayer::onMultiplayer))) {
-            brighten(btn);
             btn->setEnabled(true);
+            // GD draws Versus from its own grey image, so cover it with a green one
+            if (auto normal = btn->getNormalImage()) {
+                auto size = normal->getContentSize();
+                auto panel = CCSprite::create("versus-button.png"_spr);
+                if (panel) {
+                    panel->setScale(size.width / panel->getContentSize().width);
+                    panel->setPosition(size / 2.f);
+                    panel->setID("versus-panel"_spr);
+                    normal->addChild(panel, 10);
+
+                    auto label = CCLabelBMFont::create("Versus", "bigFont.fnt");
+                    label->setScale(std::min(1.f, size.width * .78f / label->getContentSize().width));
+                    label->setPosition({ size.width / 2.f, size.height * .17f });
+                    normal->addChild(label, 11);
+                }
+                else {
+                    brighten(btn);
+                }
+            }
         }
         else {
             log::warn("couldn't find the Versus button");

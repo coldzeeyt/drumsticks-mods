@@ -5,7 +5,7 @@
 	},
 	"id": "drumstickgd.emote-mod",
 	"name": "Drumstick's Emote Mod",
-	"version": "v0.1.1",
+	"version": "v0.1.2",
 	"developer": "drumstickgd",
 	"description": "Number keys play your own sound clips.",
 	"resources": {
@@ -14,17 +14,6 @@
 		]
 	},
 	"settings": {
-		"volume": {
-			"type": "float",
-			"name": "Volume",
-			"default": 1.0,
-			"min": 0.0,
-			"max": 1.0,
-			"control": {
-				"slider": true,
-				"slider-step": 0.05
-			}
-		},
 		"levels-only": {
 			"type": "bool",
 			"name": "Only inside levels",

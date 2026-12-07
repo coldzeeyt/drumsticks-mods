@@ -7,6 +7,14 @@
 			"hidden": true
 		},
 		{
+			"id": "drumstickgd.arena",
+			"name": "Arena",
+			"description": "Your play on the Drumstick's Arena site",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "arena",
+			"icon": "arena"
+		},
+		{
 			"id": "drumstickgd.versus",
 			"name": "Versus",
 			"description": "Ranked 1v1 races on the same level",

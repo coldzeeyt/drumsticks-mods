@@ -1,0 +1,22 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.arena",
+	"name": "Drumstick's Arena",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "Puts your play on Drumstick's Arena: live status, levels, deaths and watchable runs.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
+	"settings": {
+		"share": {
+			"type": "bool",
+			"name": "Show my play on the site",
+			"description": "Turn off to stop sending anything. Your page stays up with what's already there.",
+			"default": true
+		}
+	}
+}

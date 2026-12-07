@@ -20,6 +20,14 @@ static constexpr auto SERVER = "https://versus-production-fcf6a981.up.railway.ap
 static std::string installToken() {
     auto token = Mod::get()->getSavedValue<std::string>("token", "");
     if (token.size() >= 16) return token;
+    // same player as Drumstick's Arena if that was set up first
+    if (auto arena = Loader::get()->getLoadedMod("drumstickgd.arena")) {
+        auto shared = arena->getSavedValue<std::string>("token", "");
+        if (shared.size() >= 16) {
+            Mod::get()->setSavedValue("token", shared);
+            return shared;
+        }
+    }
     std::random_device rd;
     std::mt19937_64 gen(((uint64_t)rd() << 32) ^ rd());
     token = fmt::format("{:016x}{:016x}", gen(), gen());

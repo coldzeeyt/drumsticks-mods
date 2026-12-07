@@ -39,6 +39,9 @@ jobs:
           - path: live-overlay
             tag-prefix: "live-overlay-"
             latest: false
+          - path: arena
+            tag-prefix: "arena-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 

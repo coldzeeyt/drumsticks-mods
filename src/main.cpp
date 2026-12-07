@@ -2,7 +2,7 @@
 #include <Geode/modify/MenuLayer.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/ui/LoadingSpinner.hpp>
-#include <Geode/ui/ScrollLayer.hpp>
+#include <Geode/ui/NineSlice.hpp>
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
 #include <Geode/loader/Dirs.hpp>
@@ -185,7 +185,7 @@ static void autoUpdate() {
 class DrumstickPopup : public Popup {
 protected:
     LoadingSpinner* m_spinner = nullptr;
-    ScrollLayer* m_list = nullptr;
+    std::vector<CCNode*> m_rows;
     std::vector<ModEntry> m_entries;
     bool m_downloading = false;
 
@@ -220,20 +220,23 @@ protected:
     }
 
     void buildList() {
-        if (m_list) m_list->removeFromParent();
+        for (auto row : m_rows) row->removeFromParent();
+        m_rows.clear();
 
-        auto popupSize = m_mainLayer->getContentSize();
-        CCSize listSize = { 340.f, 180.f };
-        m_list = ScrollLayer::create(listSize);
-        m_list->setPosition({ (popupSize.width - listSize.width) / 2.f, 18.f });
-        m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(6.f));
-        m_mainLayer->addChild(m_list);
+        // place rows from the popup's visible frame, top down
+        auto box = m_bgSprite->boundingBox();
+        const float rowW = 340.f, rowH = 56.f, gap = 6.f;
+        float x = box.getMidX() - rowW / 2.f;
+        float y = box.getMaxY() - 46.f;
 
-        for (size_t i = 0; i < m_entries.size(); i++) {
-            m_list->m_contentLayer->addChild(this->createRow(i, listSize.width));
+        for (size_t i = 0; i < m_entries.size() && i < 3; i++) {
+            y -= rowH;
+            auto row = this->createRow(i, rowW);
+            row->setPosition({ x, y });
+            m_mainLayer->addChild(row, 5);
+            m_rows.push_back(row);
+            y -= gap;
         }
-        m_list->m_contentLayer->updateLayout();
-        m_list->scrollToTop();
     }
 
     static CCLabelBMFont* leftLabel(std::string const& text, char const* font, float scale, CCPoint pos) {
@@ -252,7 +255,7 @@ protected:
         row->setContentSize({ width, height });
         row->setAnchorPoint({ 0.f, 0.f });
 
-        auto bg = CCScale9Sprite::create("square02b_001.png", { 0, 0, 80, 80 });
+        auto bg = NineSlice::create("square02b_001.png");
         bg->setColor({ 0, 0, 0 });
         bg->setOpacity(70);
         bg->setContentSize({ width, height });

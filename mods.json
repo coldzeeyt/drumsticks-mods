@@ -4,7 +4,8 @@
 			"id": "drumstickgd.click-tracker",
 			"name": "Click Tracker",
 			"description": "Frame windows for every click",
-			"version": "0.1.0",
+			"version": "0.2.0",
+			"icon": "click-tracker",
 			"download": "https://github.com/coldzeeyt/click-tracker/releases/latest/download/drumstickgd.click-tracker.geode"
 		},
 		{
@@ -12,6 +13,7 @@
 			"name": "Emote Mod",
 			"description": "Number keys play sounds",
 			"version": "0.0.0",
+			"icon": "emote",
 			"coming-soon": true
 		}
 	]

@@ -18,8 +18,15 @@ struct ModEntry {
     std::string description;
     std::string version;
     std::string download;
+    std::string icon;
     bool comingSoon = false;
 };
+
+static char const* iconSprite(std::string const& icon) {
+    if (icon == "click-tracker") return "click-tracker.png"_spr;
+    if (icon == "emote") return "emote.png"_spr;
+    return "drumsticks.png"_spr;
+}
 
 // mods downloaded this session; they load after a restart
 static std::unordered_set<std::string> s_pendingRestart;
@@ -83,6 +90,7 @@ protected:
             e.description = m["description"].asString().unwrapOr("");
             e.version = m["version"].asString().unwrapOr("0.0.0");
             e.download = m["download"].asString().unwrapOr("");
+            e.icon = m["icon"].asString().unwrapOr("");
             e.comingSoon = m["coming-soon"].asBool().unwrapOr(false);
             if (!e.id.empty()) m_entries.push_back(std::move(e));
         }
@@ -131,7 +139,7 @@ protected:
         bg->setPosition({ 0.f, 0.f });
         row->addChild(bg);
 
-        auto icon = CircleButtonSprite::createWithSprite("drumsticks.png"_spr, 1.f, CircleBaseColor::Green, CircleBaseSize::Small);
+        auto icon = CircleButtonSprite::createWithSprite(iconSprite(e.icon), 1.f, CircleBaseColor::Green, CircleBaseSize::Small);
         icon->setScale(.8f);
         icon->setPosition({ 26.f, height / 2.f });
         row->addChild(icon);

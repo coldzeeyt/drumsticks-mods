@@ -1,7 +1,31 @@
 # Drumstick's Live Overlay
 
-A stream overlay that updates live while you play: level, current percent, best, attempts, session time and where you've died this session. It flashes NEW BEST when you beat your best.
+A stream overlay for OBS that updates live while you play: the level, your current percent, best, attempts, session time and where you've died this session. It flashes **NEW BEST** when you beat your best.
 
-In OBS: add a **Browser Source**, set the URL to `http://localhost:7272`, width 520, height 330. That's it.
+## Set it up in OBS
 
-Extras: add `?scale=1.5` to the URL to make it bigger, `?compact=1` for a smaller version, `?always=1` to keep it visible outside levels.
+1. In your scene, click **+** under Sources and pick **Browser**.
+2. Set the **URL** to `http://localhost:7272`
+3. Set **Width** to `520` and **Height** to `330`.
+4. Click OK and open any level. The card shows up while you're playing and fades out in menus.
+
+## Make it yours
+
+Add these to the end of the URL:
+
+- `?scale=1.5` makes it bigger (or `0.8` smaller)
+- `?compact=1` gives a smaller card with just the percent, best and progress bar
+- `?always=1` keeps it on screen in menus too
+- Combine them with `&`, like `http://localhost:7272?scale=1.3&compact=1`
+
+In this mod's settings:
+
+- **Overlay opacity** fades the whole card
+- **Background opacity** changes only the dark panel behind the text, all the way to fully see-through
+
+Both update live, no need to refresh OBS.
+
+## If it doesn't show up
+
+- Open `http://localhost:7272` in your normal browser while you're in a level. If the card shows there, the mod works and it's an OBS setting.
+- If the page doesn't load at all, another program may be using port 7272. Change the **Port** setting, restart GD, and use the new number in the URL.

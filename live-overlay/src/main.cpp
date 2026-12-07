@@ -69,8 +69,9 @@ class $modify(LiveOverlayPlayLayer, PlayLayer) {
         }
         auto session = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - f->start).count();
         overlay::setState(fmt::format(
-            "{{\"inLevel\":true,\"level\":\"{}\",\"creator\":\"{}\",\"practice\":{},\"percent\":{:.1f},\"best\":{},"
+            "{{\"alpha\":{},\"bg\":{},\"inLevel\":true,\"level\":\"{}\",\"creator\":\"{}\",\"practice\":{},\"percent\":{:.1f},\"best\":{},"
             "\"attempts\":{},\"totalAttempts\":{},\"session\":{},\"deaths\":[{}],\"newBestAt\":{}}}",
+            Mod::get()->getSettingValue<int64_t>("overlay-opacity"), Mod::get()->getSettingValue<int64_t>("background-opacity"),
             jsonEscape(m_level->m_levelName), jsonEscape(m_level->m_creatorName), m_isPracticeMode ? "true" : "false",
             this->getCurrentPercent(), (int)m_level->m_normalPercent.value(),
             m_attempts, (int)m_level->m_attempts.value(), session, deaths, f->newBestAt

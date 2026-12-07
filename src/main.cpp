@@ -93,16 +93,26 @@ protected:
     void buildList() {
         if (m_list) m_list->removeFromParent();
 
-        CCSize listSize = { 340.f, 185.f };
+        auto popupSize = m_mainLayer->getContentSize();
+        CCSize listSize = { 340.f, 180.f };
         m_list = ScrollLayer::create(listSize);
+        m_list->setPosition({ (popupSize.width - listSize.width) / 2.f, 18.f });
         m_list->m_contentLayer->setLayout(ScrollLayer::createDefaultListLayout(6.f));
-        m_mainLayer->addChildAtPosition(m_list, Anchor::Center, ccp(-listSize.width / 2, -listSize.height / 2 - 14.f));
+        m_mainLayer->addChild(m_list);
 
         for (size_t i = 0; i < m_entries.size(); i++) {
             m_list->m_contentLayer->addChild(this->createRow(i, listSize.width));
         }
         m_list->m_contentLayer->updateLayout();
         m_list->scrollToTop();
+    }
+
+    static CCLabelBMFont* leftLabel(std::string const& text, char const* font, float scale, CCPoint pos) {
+        auto label = CCLabelBMFont::create(text.c_str(), font);
+        label->setAnchorPoint({ 0.f, .5f });
+        label->setScale(scale);
+        label->setPosition(pos);
+        return label;
     }
 
     CCNode* createRow(size_t index, float width) {
@@ -117,22 +127,26 @@ protected:
         bg->setColor({ 0, 0, 0 });
         bg->setOpacity(70);
         bg->setContentSize({ width, height });
-        row->addChildAtPosition(bg, Anchor::Center);
+        bg->setAnchorPoint({ 0.f, 0.f });
+        bg->setPosition({ 0.f, 0.f });
+        row->addChild(bg);
 
         auto icon = CircleButtonSprite::createWithSprite("drumsticks.png"_spr, 1.f, CircleBaseColor::Green, CircleBaseSize::Small);
         icon->setScale(.8f);
-        row->addChildAtPosition(icon, Anchor::Left, ccp(26.f, 0));
+        icon->setPosition({ 26.f, height / 2.f });
+        row->addChild(icon);
 
-        auto name = CCLabelBMFont::create(e.name.c_str(), "bigFont.fnt");
-        name->setAnchorPoint({ 0.f, .5f });
-        name->setScale(.45f);
-        row->addChildAtPosition(name, Anchor::Left, ccp(52.f, 13.f));
+        const float textX = 52.f;
+        const float textMax = width - textX - 110.f;
 
-        auto desc = CCLabelBMFont::create(e.description.c_str(), "chatFont.fnt");
-        desc->setAnchorPoint({ 0.f, .5f });
-        desc->setScale(.6f);
+        auto name = leftLabel(e.name, "bigFont.fnt", .45f, { textX, height / 2.f + 14.f });
+        utils::cocos::limitNodeWidth(name, textMax, .45f, .2f);
+        row->addChild(name);
+
+        auto desc = leftLabel(e.description, "chatFont.fnt", .6f, { textX, height / 2.f - 1.f });
         desc->setColor({ 235, 210, 170 });
-        row->addChildAtPosition(desc, Anchor::Left, ccp(52.f, -2.f));
+        utils::cocos::limitNodeWidth(desc, textMax, .6f, .3f);
+        row->addChild(desc);
 
         auto installed = Loader::get()->getInstalledMod(e.id);
         auto latest = parseVersion(e.version);
@@ -159,17 +173,18 @@ protected:
         else {
             status = fmt::format("Not installed (v{})", e.version);
         }
-        auto statusLabel = CCLabelBMFont::create(status.c_str(), "goldFont.fnt");
-        statusLabel->setAnchorPoint({ 0.f, .5f });
-        statusLabel->setScale(.42f);
+        auto statusLabel = leftLabel(status, "goldFont.fnt", .42f, { textX, height / 2.f - 16.f });
         statusLabel->setColor(statusColor);
-        row->addChildAtPosition(statusLabel, Anchor::Left, ccp(52.f, -17.f));
+        utils::cocos::limitNodeWidth(statusLabel, textMax, .42f, .2f);
+        row->addChild(statusLabel);
 
         auto menu = CCMenu::create();
-        menu->setContentSize({ 130.f, height });
+        menu->ignoreAnchorPointForPosition(false);
+        menu->setContentSize({ 110.f, height });
         menu->setAnchorPoint({ 1.f, .5f });
+        menu->setPosition({ width - 8.f, height / 2.f });
         menu->setLayout(RowLayout::create()->setGap(5.f)->setAxisAlignment(AxisAlignment::End));
-        row->addChildAtPosition(menu, Anchor::Right, ccp(-8.f, 0));
+        row->addChild(menu);
 
         if (!e.comingSoon && !pending) {
             if (installed && Loader::get()->getLoadedMod(e.id)) {

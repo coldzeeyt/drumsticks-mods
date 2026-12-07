@@ -45,6 +45,9 @@ jobs:
           - path: death-tracker
             tag-prefix: "death-tracker-"
             latest: false
+          - path: menu
+            tag-prefix: "menu-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 

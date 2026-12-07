@@ -61,6 +61,13 @@ static Result<matjson::Value, std::string> parse(web::WebResponse& res) {
     return Ok(value);
 }
 
+
+// Drumstick's Menu marks attempts where a cheat was used
+static bool attemptCheated() {
+    auto menu = Loader::get()->getLoadedMod("drumstickgd.menu");
+    return menu && menu->getSavedValue<bool>("attempt-cheated", false);
+}
+
 // ---------------------------------------------------------------------------
 // Match state
 
@@ -776,8 +783,8 @@ class $modify(VersusPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         if (!f->inMatch || !s_match) return;
 
-        // only normal-mode progress counts
-        if (!m_isPracticeMode && m_player1 && !m_player1->m_isDead) {
+        // only normal-mode progress without cheats counts
+        if (!m_isPracticeMode && !attemptCheated() && m_player1 && !m_player1->m_isDead) {
             f->best = std::max(f->best, (int)this->getCurrentPercent());
         }
 
@@ -824,7 +831,7 @@ class $modify(VersusPlayLayer, PlayLayer) {
 
     void levelComplete() {
         auto f = m_fields.self();
-        if (f->inMatch && !m_isPracticeMode) {
+        if (f->inMatch && !m_isPracticeMode && !attemptCheated()) {
             f->best = 100;
             s_levelBusy = false;
             this->report(true);

@@ -62,6 +62,13 @@ static int modeOf(PlayerObject* p) {
     return 0;
 }
 
+
+// Drumstick's Menu marks attempts where a cheat was used
+static bool attemptCheated() {
+    auto menu = Loader::get()->getLoadedMod("drumstickgd.menu");
+    return menu && menu->getSavedValue<bool>("attempt-cheated", false);
+}
+
 // ---------------------------------------------------------------------------
 // Tracking
 
@@ -136,6 +143,7 @@ class $modify(ArenaPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         if (!this->tracking() || f->counted) return;
         f->counted = true;
+        if (attemptCheated()) return; // cheated attempts never reach the site
 
         auto seconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - f->attemptStart).count() / 1000.0;
         auto body = this->levelInfo();

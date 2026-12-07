@@ -7,6 +7,14 @@
 			"hidden": true
 		},
 		{
+			"id": "drumstickgd.menu",
+			"name": "Menu",
+			"description": "Free mod menu: noclip, hitboxes and more",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "menu",
+			"icon": "menu"
+		},
+		{
 			"id": "drumstickgd.arena",
 			"name": "Arena",
 			"description": "Your play on the Drumstick's Arena site",

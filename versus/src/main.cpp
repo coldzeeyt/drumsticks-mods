@@ -582,7 +582,7 @@ class $modify(VersusPlayLayer, PlayLayer) {
     void showIntro() {
         auto win = CCDirector::get()->getWinSize();
         auto const& m = *s_match;
-        auto intro = CCNode::create();
+        auto intro = CCNodeRGBA::create();
         intro->setPosition({ win.width / 2.f, win.height * .62f });
         intro->setCascadeOpacityEnabled(true);
         this->addChild(intro, 1002);

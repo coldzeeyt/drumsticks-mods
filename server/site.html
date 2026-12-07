@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drumstick's Arena</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #090a10;
+    --panel: rgba(255,255,255,.035);
+    --panel-2: rgba(255,255,255,.06);
+    --line: rgba(255,255,255,.08);
+    --ink: #f3f4f8;
+    --dim: #8e93a6;
+    --gold: #ffd23f;
+    --live: #ff4d5e;
+    --good: #5dffa0;
+    --radius: 16px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(1200px 600px at 85% -10%, rgba(255,210,63,.07), transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, rgba(110,120,255,.08), transparent 60%),
+      var(--bg);
+    color: var(--ink);
+    font-family: Inter, "Segoe UI", system-ui, sans-serif;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  header {
+    position: sticky; top: 0; z-index: 10;
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px clamp(16px, 4vw, 40px);
+    background: rgba(9,10,16,.78); backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; letter-spacing: .2px; white-space: nowrap; }
+  @media (max-width: 520px) { .brand { font-size: 15px; gap: 8px; } .brand svg { width: 24px; height: 24px; } .search input { width: 38vw; } }
+  .brand svg { width: 28px; height: 28px; }
+  .search { margin-left: auto; position: relative; }
+  .search input {
+    width: min(260px, 42vw); padding: 9px 12px 9px 34px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink); font: inherit; font-size: 14px; outline: none;
+  }
+  .search input:focus { border-color: rgba(255,210,63,.5); }
+  .search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--dim); }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 28px clamp(16px, 4vw, 40px) 80px; }
+  section { margin-bottom: 40px; }
+  h2 { font-size: 15px; font-weight: 700; letter-spacing: .3px; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+  h2 .count { color: var(--dim); font-weight: 600; }
+
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+  .card {
+    position: relative; padding: 16px; border-radius: var(--radius);
+    background: linear-gradient(160deg, rgba(255,255,255,.06), rgba(255,255,255,.015) 55%);
+    border: 1px solid var(--line);
+    transition: border-color .2s ease, transform .2s ease;
+  }
+  a.card:hover { border-color: rgba(255,255,255,.2); transform: translateY(-1px); }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .name { font-weight: 700; font-size: 15px; }
+  .sub { color: var(--dim); font-size: 13px; }
+  .big { font-size: 30px; font-weight: 800; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+
+  .avatar {
+    width: 38px; height: 38px; border-radius: 11px; flex: none;
+    display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #0b0c12;
+  }
+  .tier { font-size: 11px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 0 rgba(255,77,94,.7); animation: pulse 1.6s infinite; flex: none; }
+  @keyframes pulse { 70% { box-shadow: 0 0 0 8px rgba(255,77,94,0); } 100% { box-shadow: 0 0 0 0 rgba(255,77,94,0); } }
+  .live-card { border-color: rgba(255,77,94,.35); }
+
+  .bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 999px; background: var(--ink); }
+  .bar.gold > div { background: var(--gold); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .stat .v { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .stat .k { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .8px; margin-top: 2px; }
+
+  .feed { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .feed .item { display: flex; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .feed .item:last-child { border-bottom: 0; }
+  .feed .icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+  .feed .icon svg { width: 16px; height: 16px; }
+  .feed .text { font-size: 14px; flex: 1; min-width: 0; }
+  .feed .text b { font-weight: 700; }
+  .feed .when { color: var(--dim); font-size: 12px; white-space: nowrap; }
+
+  .two { display: grid; gap: 24px; grid-template-columns: 1.4fr 1fr; }
+  @media (max-width: 880px) { .two { grid-template-columns: 1fr; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .table { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); font-weight: 600; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  td { padding: 12px 16px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  tr.link { cursor: pointer; }
+  tr.link:hover td { background: rgba(255,255,255,.03); }
+  .num { text-align: right; }
+  @media (max-width: 640px) { .hide-sm { display: none; } th, td { padding: 10px 12px; } }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
+    padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2);
+  }
+  .pill svg { width: 12px; height: 12px; }
+  .pill.gold { color: #0b0c12; background: var(--gold); border-color: transparent; }
+  .done { color: var(--good); font-weight: 700; font-size: 12px; }
+
+  .hero { display: flex; align-items: center; gap: 18px; margin-bottom: 26px; flex-wrap: wrap; }
+  .hero .avatar { width: 64px; height: 64px; border-radius: 18px; font-size: 26px; }
+  .hero h1 { font-size: clamp(26px, 4vw, 36px); font-weight: 900; letter-spacing: -.8px; }
+  .hero .meta { display: flex; gap: 10px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 30px; }
+  .kpi { padding: 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); }
+  .kpi .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .kpi .k { color: var(--dim); font-size: 12px; margin-top: 4px; }
+
+  .deathmap { display: flex; align-items: flex-end; gap: 2px; height: 140px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  .deathmap div { flex: 1; border-radius: 2px 2px 0 0; background: linear-gradient(180deg, #ff6b6b, #ff9f43); min-height: 1px; position: relative; }
+  .deathmap div:hover::after {
+    content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background: #15171f; border: 1px solid var(--line); padding: 4px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; z-index: 2;
+  }
+  .axis { display: flex; justify-content: space-between; color: var(--dim); font-size: 11px; margin-top: 6px; padding: 0 16px; }
+
+  .player { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: #05060a; }
+  canvas { display: block; width: 100%; height: clamp(260px, 42vw, 460px); }
+  .controls { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); background: var(--panel); }
+  .controls button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); }
+  .controls button svg { width: 16px; height: 16px; }
+  .controls input[type=range] { flex: 1; accent-color: var(--gold); }
+  .controls .speed { width: auto; padding: 0 12px; font-size: 13px; font-weight: 700; }
+  .controls .pct { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 48px; text-align: right; }
+
+  .empty { color: var(--dim); font-size: 14px; padding: 22px; border: 1px dashed var(--line); border-radius: var(--radius); text-align: center; }
+  .back { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-size: 14px; margin-bottom: 18px; }
+  .back:hover { color: var(--ink); }
+  .back svg { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="/">
+    <svg viewBox="0 0 32 32" fill="none" stroke-linecap="round">
+      <path d="M8 6 L24 26" stroke="#3b2207" stroke-width="6"/><path d="M24 6 L8 26" stroke="#3b2207" stroke-width="6"/>
+      <path d="M8 6 L24 26" stroke="#ffd23f" stroke-width="3.2"/><path d="M24 6 L8 26" stroke="#ffd23f" stroke-width="3.2"/>
+      <circle cx="8" cy="6" r="3.2" fill="#ffd23f" stroke="#3b2207" stroke-width="1.6"/><circle cx="24" cy="6" r="3.2" fill="#ffd23f" stroke="#3b2207" stroke-width="1.6"/>
+    </svg>
+    Drumstick's Arena
+  </a>
+  <form class="search" id="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" placeholder="Find a player" autocomplete="off">
+  </form>
+</header>
+<main id="app"></main>
+
+<script>
+const app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = n => Number(n || 0).toLocaleString('en-US');
+const TIER = {
+  Bronze: '#d99a62', Silver: '#c9d6e6', Gold: '#ffd23f', Platinum: '#5ee6d2', Diamond: '#7aa8ff', Champion: '#ff5ac8',
+};
+const ICONS = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 15l7-7 7 7"/></svg>',
+  swords: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 4l11 11M20 4L9 15M13 17l4 4M11 17l-4 4M15 13l4 4M9 13l-4 4"/></svg>',
+  film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z" fill="currentColor"/></svg>',
+};
+
+function ago(t) {
+  if (!t) return 'never';
+  const s = Math.max(1, Math.floor((Date.now() - t) / 1000));
+  if (s < 60) return 'just now';
+  const m = Math.floor(s / 60); if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60); if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
+
+function avatar(name, tier, cls = '') {
+  const c = TIER[tier] || '#9aa0b4';
+  return `<div class="avatar ${cls}" style="background:linear-gradient(140deg, ${c}, ${c}aa)">${esc((name || '?')[0].toUpperCase())}</div>`;
+}
+function tierBadge(tier, rating) {
+  const c = TIER[tier] || '#9aa0b4';
+  return `<span class="tier" style="color:${c};background:${c}1f">${esc(tier)}${rating ? ' ' + rating : ''}</span>`;
+}
+
+async function api(path) {
+  const res = await fetch('/api' + path, { cache: 'no-store' });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Something went wrong');
+  return data;
+}
+
+// ------------------------------------------------------------------ router
+
+let refreshTimer = null;
+function go(path) { history.pushState({}, '', path); route(); }
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="/"]');
+  if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); go(a.getAttribute('href')); }
+  const tr = e.target.closest('tr[data-href]');
+  if (tr && !e.target.closest('a')) go(tr.dataset.href);
+});
+window.addEventListener('popstate', route);
+document.getElementById('search').addEventListener('submit', e => {
+  e.preventDefault();
+  const q = document.getElementById('q').value.trim();
+  if (q) go('/p/' + encodeURIComponent(q));
+});
+
+async function route() {
+  clearInterval(refreshTimer);
+  stopPlayback();
+  const parts = location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  window.scrollTo(0, 0);
+  try {
+    if (parts[0] === 'p' && parts[1]) await playerPage(parts[1]);
+    else if (parts[0] === 'l' && parts[1]) await levelPage(parts[1]);
+    else if (parts[0] === 'run' && parts[1] && parts[2]) await runPage(parts[1], parts[2]);
+    else { await homePage(); refreshTimer = setInterval(() => homePage(true), 5000); }
+  } catch (err) {
+    app.innerHTML = `<a class="back" href="/">${ICONS.back} Home</a><div class="empty">${esc(err.message)}</div>`;
+  }
+}
+
+// ------------------------------------------------------------------ pieces
+
+function liveCard(l) {
+  return `<a class="card live-card" href="/p/${encodeURIComponent(l.name)}">
+    <div class="row">${avatar(l.name, l.tier)}<div style="min-width:0;flex:1">
+      <div class="row"><span class="name">${esc(l.name)}</span><span class="live-dot"></span></div>
+      <div class="sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.level || 'Unknown level')}${l.startpos ? ' · startpos' : l.practice ? ' · practice' : ''}</div>
+    </div></div>
+    <div class="row" style="justify-content:space-between;margin-top:14px">
+      <span class="big">${Math.floor(l.percent)}%</span><span class="sub">attempt ${num(l.attempt)}</span>
+    </div>
+    <div class="bar" style="margin-top:8px"><div style="width:${Math.min(100, l.percent)}%"></div></div>
+  </a>`;
+}
+
+function crewCard(p) {
+  return `<a class="card" href="/p/${encodeURIComponent(p.name)}">
+    <div class="row">${avatar(p.name, p.tier)}<div style="flex:1;min-width:0">
+      <div class="row"><span class="name">${esc(p.name)}</span>${p.live ? '<span class="live-dot"></span>' : ''}</div>
+      <div class="sub">${p.live ? 'Playing now' : 'Played ' + ago(p.lastPlayed)}</div>
+    </div>${tierBadge(p.tier)}</div>
+    <div class="stats">
+      <div class="stat"><div class="v">${num(p.attempts)}</div><div class="k">Attempts</div></div>
+      <div class="stat"><div class="v">${p.hours}h</div><div class="k">Played</div></div>
+      <div class="stat"><div class="v">${num(p.completions)}</div><div class="k">Beaten</div></div>
+    </div>
+  </a>`;
+}
+
+function feedItem(e) {
+  const P = n => `<a href="/p/${encodeURIComponent(n)}"><b>${esc(n)}</b></a>`;
+  const L = () => `<a href="/l/${e.levelID}"><b>${esc(e.level)}</b></a>`;
+  let icon, color, text;
+  if (e.type === 'complete') { icon = ICONS.trophy; color = '#5dffa0'; text = `${P(e.player)} beat ${L()} after ${num(e.attempts)} attempts`; }
+  else if (e.type === 'best') { icon = ICONS.up; color = '#ffd23f'; text = `${P(e.player)} hit a new best of <b>${e.percent}%</b> on ${L()}${e.from ? ` <span class="sub">from ${e.from}%</span>` : ''}`; }
+  else if (e.type === 'versus') { icon = ICONS.swords; color = '#7aa8ff'; text = `${P(e.winner)} beat ${P(e.loser)} in Versus on ${L()}${e.change ? ` <span class="sub">+${e.change}</span>` : ''}`; }
+  else return '';
+  return `<div class="item"><div class="icon" style="color:${color};background:${color}1a">${icon}</div><div class="text">${text}</div><div class="when">${ago(e.at)}</div></div>`;
+}
+
+function matchRow(m) {
+  const res = m.winner ? `<b>${esc(m.winner)}</b> won` : 'Draw';
+  return `<tr class="link" data-href="/l/${m.levelID}">
+    <td>${esc(m.a)} <span class="sub">vs</span> ${esc(m.b)}${m.practice ? ' <span class="sub">(practice)</span>' : ''}</td>
+    <td class="hide-sm">${esc(m.level)}</td><td>${res}</td><td class="num sub">${ago(m.at)}</td></tr>`;
+}
+
+// ------------------------------------------------------------------ pages
+
+async function homePage(quiet) {
+  const d = await api('/home');
+  const html = `
+    <section>
+      <h2><span class="live-dot"></span> Live now <span class="count">${d.live.length}</span></h2>
+      ${d.live.length ? `<div class="grid">${d.live.map(liveCard).join('')}</div>` : '<div class="empty">Nobody is in a level right now.</div>'}
+    </section>
+    <section>
+      <h2>Crew <span class="count">${d.crew.length}</span></h2>
+      ${d.crew.length ? `<div class="grid">${d.crew.map(crewCard).join('')}</div>` : '<div class="empty">Install Drumstick\'s Arena and play a level to show up here.</div>'}
+    </section>
+    <div class="two">
+      <section>
+        <h2>Activity</h2>
+        ${d.feed.length ? `<div class="feed">${d.feed.map(feedItem).join('')}</div>` : '<div class="empty">New bests, beaten levels and Versus wins show up here.</div>'}
+      </section>
+      <div>
+        <section>
+          <h2>Versus ladder</h2>
+          ${d.ladder.length ? `<div class="table"><table><tr><th>#</th><th>Player</th><th class="num">Rank</th><th class="num hide-sm">W-L</th></tr>
+            ${d.ladder.map((p, i) => `<tr class="link" data-href="/p/${encodeURIComponent(p.name)}"><td class="sub">${i + 1}</td><td><b>${esc(p.name)}</b></td><td class="num">${tierBadge(p.tier, p.rating)}</td><td class="num hide-sm">${p.wins}-${p.losses}</td></tr>`).join('')}
+          </table></div>` : '<div class="empty">Play a ranked Versus match to get on the ladder.</div>'}
+        </section>
+        <section>
+          <h2>Recent matches</h2>
+          ${d.matches.length ? `<div class="table"><table>${d.matches.map(matchRow).join('')}</table></div>` : '<div class="empty">No matches yet.</div>'}
+        </section>
+      </div>
+    </div>
+    <section>
+      <h2>Most played levels</h2>
+      ${d.levels.length ? `<div class="grid">${d.levels.map(l => `
+        <a class="card" href="/l/${l.id}">
+          <div class="name" style="font-size:17px">${esc(l.name)}</div>
+          <div class="sub">by ${esc(l.creator || 'unknown')}${l.stars ? ` · ${l.stars}★` : ''}</div>
+          <div class="stats">
+            <div class="stat"><div class="v">${num(l.attempts)}</div><div class="k">Attempts</div></div>
+            <div class="stat"><div class="v">${l.players}</div><div class="k">Players</div></div>
+            <div class="stat"><div class="v">${l.best ? l.best.percent + '%' : '-'}</div><div class="k">${l.best ? esc(l.best.player) : 'Best'}</div></div>
+          </div>
+        </a>`).join('')}</div>` : '<div class="empty">Levels you play show up here.</div>'}
+    </section>`;
+  if (quiet && document.activeElement && document.activeElement.id === 'q') return;
+  app.innerHTML = html;
+}
+
+async function playerPage(name) {
+  const d = await api('/player/' + encodeURIComponent(name));
+  const p = d.player;
+  document.title = `${p.name} · Drumstick's Arena`;
+  app.innerHTML = `
+    <a class="back" href="/">${ICONS.back} Home</a>
+    <div class="hero">${avatar(p.name, p.tier)}<div>
+      <h1>${esc(p.name)}</h1>
+      <div class="meta">${tierBadge(p.tier, p.rating)}<span class="sub">${p.wins}W ${p.losses}L ${p.draws}D in Versus</span>${p.live ? '<span class="pill"><span class="live-dot"></span>Live</span>' : ''}</div>
+    </div></div>
+    ${d.now ? `<section><h2>Playing now</h2><div class="grid">${liveCard(d.now)}</div></section>` : ''}
+    <div class="kpis">
+      <div class="kpi"><div class="v">${num(p.attempts)}</div><div class="k">Attempts</div></div>
+      <div class="kpi"><div class="v">${p.hours}h</div><div class="k">Time played</div></div>
+      <div class="kpi"><div class="v">${num(p.completions)}</div><div class="k">Levels beaten</div></div>
+      <div class="kpi"><div class="v">${num(p.levelsPlayed)}</div><div class="k">Levels played</div></div>
+    </div>
+    <section>
+      <h2>Levels</h2>
+      ${d.levels.length ? `<div class="table"><table>
+        <tr><th>Level</th><th class="hide-sm">Best</th><th class="num">Attempts</th><th class="num hide-sm">Time</th><th class="num"></th></tr>
+        ${d.levels.map(l => `<tr class="link" data-href="/l/${l.id}">
+          <td><b>${esc(l.name)}</b><div class="sub">${esc(l.creator || '')} · ${ago(l.lastPlayed)}</div></td>
+          <td class="hide-sm" style="min-width:140px">${l.completed ? '<span class="done">Beaten</span>' : `<div class="row"><div class="bar gold" style="flex:1"><div style="width:${l.best}%"></div></div><span class="sub">${l.best}%</span></div>`}</td>
+          <td class="num">${num(l.attempts)}</td><td class="num hide-sm">${l.hours}h</td>
+          <td class="num">${l.hasRun ? `<a class="pill" href="/run/${encodeURIComponent(p.name)}/${l.id}">${ICONS.film} ${l.runPct}%</a>` : ''}</td>
+        </tr>`).join('')}
+      </table></div>` : '<div class="empty">No levels played yet.</div>'}
+    </section>
+    <div class="two">
+      <section><h2>Activity</h2>${d.feed.length ? `<div class="feed">${d.feed.map(feedItem).join('')}</div>` : '<div class="empty">Nothing yet.</div>'}</section>
+      <section><h2>Versus matches</h2>${d.matches.length ? `<div class="table"><table>${d.matches.map(matchRow).join('')}</table></div>` : '<div class="empty">No matches yet.</div>'}</section>
+    </div>`;
+}
+
+async function levelPage(id) {
+  const d = await api('/level/' + encodeURIComponent(id));
+  document.title = `${d.name} · Drumstick's Arena`;
+  const deaths = d.deaths.slice(0, 100);
+  const most = Math.max(1, ...deaths);
+  const total = deaths.reduce((a, b) => a + b, 0);
+  app.innerHTML = `
+    <a class="back" href="/">${ICONS.back} Home</a>
+    <div class="hero"><div>
+      <h1>${esc(d.name)}</h1>
+      <div class="meta"><span class="sub">by ${esc(d.creator || 'unknown')}</span>${d.stars ? `<span class="pill">${d.stars}★</span>` : ''}<span class="pill">ID ${esc(d.id)}</span></div>
+    </div></div>
+    ${d.playingNow.length ? `<section><h2><span class="live-dot"></span> Playing now</h2><div class="grid">${d.playingNow.map(liveCard).join('')}</div></section>` : ''}
+    <section>
+      <h2>Where everyone dies <span class="count">${num(total)} deaths</span></h2>
+      <div class="deathmap">${deaths.map((n, i) => `<div style="height:${(n / most) * 100}%" data-tip="${i}% · ${num(n)}"></div>`).join('')}</div>
+      <div class="axis"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+    </section>
+    <section>
+      <h2>Crew on this level</h2>
+      <div class="table"><table>
+        <tr><th>Player</th><th>Best</th><th class="num">Attempts</th><th class="num hide-sm">Time</th><th class="num"></th></tr>
+        ${d.crew.map(c => `<tr class="link" data-href="/p/${encodeURIComponent(c.name)}">
+          <td><b>${esc(c.name)}</b> ${tierBadge(c.tier)}</td>
+          <td style="min-width:120px">${c.completed ? '<span class="done">Beaten</span>' : `<div class="row"><div class="bar gold" style="flex:1"><div style="width:${c.best}%"></div></div><span class="sub">${c.best}%</span></div>`}</td>
+          <td class="num">${num(c.attempts)}</td><td class="num hide-sm">${c.hours}h</td>
+          <td class="num">${c.hasRun ? `<a class="pill" href="/run/${encodeURIComponent(c.name)}/${d.id}">${ICONS.film} Watch</a>` : ''}</td>
+        </tr>`).join('')}
+      </table></div>
+    </section>`;
+}
+
+// ------------------------------------------------------------------ run playback
+
+let playback = null;
+function stopPlayback() { if (playback) { cancelAnimationFrame(playback.raf); playback = null; } }
+
+const MODE_COLORS = ['#ffd23f', '#ff7ad9', '#ff9f43', '#7aa8ff', '#5ee6d2', '#c9d6e6', '#b48cff', '#5dffa0'];
+const MODE_NAMES = ['Cube', 'Ship', 'Ball', 'UFO', 'Wave', 'Robot', 'Spider', 'Swing'];
+
+async function runPage(name, levelId) {
+  const d = await api(`/run/${encodeURIComponent(name)}/${encodeURIComponent(levelId)}`);
+  document.title = `${d.player} on ${d.level} · Drumstick's Arena`;
+  app.innerHTML = `
+    <a class="back" href="/l/${esc(d.levelID)}">${ICONS.back} ${esc(d.level)}</a>
+    <div class="hero"><div>
+      <h1>${esc(d.player)}'s ${d.completed ? 'completion' : 'best run'}</h1>
+      <div class="meta"><a class="sub" href="/l/${esc(d.levelID)}">${esc(d.level)} by ${esc(d.creator || 'unknown')}</a><span class="pill gold">${d.completed ? 'Beaten' : d.percent + '%'}</span><span class="sub">${ago(d.at)}</span></div>
+    </div></div>
+    <div class="player">
+      <canvas id="cv"></canvas>
+      <div class="controls">
+        <button id="pp" aria-label="Play or pause">${ICONS.pause}</button>
+        <input type="range" id="scrub" min="0" max="${Math.max(1, d.frames.length - 1)}" value="0">
+        <button class="speed" id="sp">1x</button>
+        <span class="pct" id="pc">0%</span>
+      </div>
+    </div>`;
+  startPlayback(d);
+}
+
+function startPlayback(d) {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const frames = d.frames;
+  if (!frames.length) return;
+  const FPS = 15;
+  let minY = Infinity, maxY = -Infinity;
+  for (const f of frames) { minY = Math.min(minY, f[1]); maxY = Math.max(maxY, f[1]); }
+  const startX = frames[0][0], endX = frames[frames.length - 1][0];
+  const span = Math.max(1, endX - startX);
+
+  playback = { t: 0, playing: true, speed: 1, last: performance.now(), raf: 0 };
+  const pp = document.getElementById('pp'), scrub = document.getElementById('scrub'), sp = document.getElementById('sp'), pc = document.getElementById('pc');
+  pp.onclick = () => { playback.playing = !playback.playing; pp.innerHTML = playback.playing ? ICONS.pause : ICONS.play; if (playback.t >= frames.length - 1) playback.t = 0; };
+  sp.onclick = () => { playback.speed = playback.speed === 1 ? 2 : playback.speed === 2 ? 0.5 : 1; sp.textContent = playback.speed + 'x'; };
+  scrub.oninput = () => { playback.t = Number(scrub.value); };
+
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const W = cv.clientWidth, H = cv.clientHeight;
+    if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+
+    const i = Math.min(frames.length - 1, playback.t);
+    const i0 = Math.floor(i), k = i - i0;
+    const a = frames[i0], b = frames[Math.min(frames.length - 1, i0 + 1)];
+    const cx = a[0] + (b[0] - a[0]) * k, cy = a[1] + (b[1] - a[1]) * k;
+
+    // camera follows the icon like the game does
+    const pad = 70;
+    const yRange = Math.max(240, maxY - minY + 120);
+    const scale = Math.min((H - pad * 2) / yRange, 1.6);
+    const camX = cx - W * 0.38 / scale;
+    const yMid = (minY + maxY) / 2;
+    const sx = x => (x - camX) * scale;
+    const sy = y => H / 2 - (y - yMid) * scale;
+
+    // backdrop grid
+    ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 1;
+    const grid = 30 * scale;
+    for (let gx = (-(camX * scale) % grid + grid) % grid; gx < W; gx += grid) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+    // ground
+    const gy = sy(minY) + 15 * scale;
+    ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(0, gy, W, H - gy);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+
+    // the full path, faint ahead and bright behind
+    for (let pass = 0; pass < 2; pass++) {
+      for (let j = 1; j < frames.length; j++) {
+        const behind = j <= i0;
+        if ((pass === 0) === behind) continue;
+        const p = frames[j - 1], q = frames[j];
+        const x1 = sx(p[0]), x2 = sx(q[0]);
+        if (x2 < -20 || x1 > W + 20) continue;
+        ctx.strokeStyle = MODE_COLORS[q[2]] || '#fff';
+        ctx.globalAlpha = behind ? .95 : .15;
+        ctx.lineWidth = behind ? 3 : 2;
+        ctx.beginPath(); ctx.moveTo(x1, sy(p[1])); ctx.lineTo(x2, sy(q[1])); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // where the run ended
+    const last = frames[frames.length - 1];
+    if (!d.completed) {
+      const ex = sx(last[0]), ey = sy(last[1]);
+      ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(ex - 8, ey - 8); ctx.lineTo(ex + 8, ey + 8); ctx.moveTo(ex + 8, ey - 8); ctx.lineTo(ex - 8, ey + 8); ctx.stroke();
+    }
+
+    // the icon
+    const mode = a[2] || 0, size = 30 * scale;
+    ctx.save();
+    ctx.translate(sx(cx), sy(cy));
+    ctx.fillStyle = MODE_COLORS[mode]; ctx.strokeStyle = '#0b0c12'; ctx.lineWidth = 3;
+    ctx.shadowColor = MODE_COLORS[mode]; ctx.shadowBlur = 18;
+    if (mode === 2) { ctx.beginPath(); ctx.arc(0, 0, size / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    else if (mode === 4) { ctx.beginPath(); ctx.moveTo(size / 2, 0); ctx.lineTo(-size / 2, -size / 2.6); ctx.lineTo(-size / 3, 0); ctx.lineTo(-size / 2, size / 2.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    else if (mode === 1 || mode === 3 || mode === 7) { ctx.beginPath(); ctx.ellipse(0, 0, size * .65, size * .35, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.roundRect(-size / 2, -size / 2, size, size, 4); ctx.fill(); ctx.stroke(); }
+    ctx.restore();
+
+    // hud
+    const pct = Math.min(100, ((cx - startX) / span) * d.percent);
+    pc.textContent = `${Math.floor(pct)}%`;
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '600 13px Inter, sans-serif';
+    ctx.fillText(MODE_NAMES[mode] || '', 16, 26);
+    ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fillRect(16, H - 18, W - 32, 4);
+    ctx.fillStyle = '#ffd23f'; ctx.fillRect(16, H - 18, (W - 32) * (pct / 100), 4);
+  }
+
+  function tick(now) {
+    if (!playback) return;
+    const dt = (now - playback.last) / 1000; playback.last = now;
+    if (playback.playing) {
+      playback.t = Math.min(frames.length - 1, playback.t + dt * FPS * playback.speed);
+      if (playback.t >= frames.length - 1) { playback.playing = false; pp.innerHTML = ICONS.play; }
+      scrub.value = Math.floor(playback.t);
+    }
+    draw();
+    playback.raf = requestAnimationFrame(tick);
+  }
+  playback.raf = requestAnimationFrame(tick);
+}
+
+route();
+</script>
+</body>
+</html>

@@ -84,6 +84,25 @@ function auth(req, body) {
 }
 
 // ---------------------------------------------------------------------------
+// Arena (tracking + site)
+
+const arena = require('./arena')({ players, save, publicPlayer: p => publicPlayer(p), dataDir: DATA_DIR });
+const SITE_FILE = path.join(__dirname, 'site.html');
+
+function describeMatch(match) {
+  const [a, b] = match.players;
+  const nameOf = id => (id === BOT_ID ? 'DrumBot' : players[id]?.name || '?');
+  return {
+    a: nameOf(a), b: nameOf(b),
+    winner: match.winner === 'draw' ? null : nameOf(match.winner),
+    level: match.levelName, levelID: String(match.levelID),
+    best: { [nameOf(a)]: match.best[a], [nameOf(b)]: match.best[b] },
+    practice: !!match.bot,
+    change: Math.abs(match.changes[a] || 0),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Levels: random rated levels from the GD servers, harder for higher ranks
 
 const LEVEL_FILTERS = {
@@ -194,6 +213,7 @@ function finish(match, winner) {
     // practice matches never change your rank
     match.changes = { [a]: 0, [b]: 0 };
     activeMatchOf.delete(a);
+    arena.onMatchFinished(match, describeMatch);
     return;
   }
   const pa = players[a], pb = players[b];
@@ -209,6 +229,7 @@ function finish(match, winner) {
   activeMatchOf.delete(a);
   activeMatchOf.delete(b);
   save();
+  arena.onMatchFinished(match, describeMatch);
 }
 
 function addChat(match, from, text) {
@@ -377,13 +398,31 @@ const routes = {
   },
 };
 
+Object.assign(routes, arena.postRoutes);
+
 http.createServer((req, res) => {
-  if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true });
-  if (req.method === 'GET' && req.url === '/') return send(res, 200, { name: "Drumstick's Versus" });
+  if (req.method === 'GET') {
+    if (req.url === '/health') return send(res, 200, { ok: true });
+    if (req.url.startsWith('/api/')) {
+      const out = arena.getRoutes(req.url);
+      if (!out) return send(res, 404, { error: 'Not found' });
+      const status = out.status || 200;
+      delete out.status;
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      return send(res, status, out);
+    }
+    // everything else is the Arena site; it routes itself
+    fs.readFile(SITE_FILE, (err, html) => {
+      if (err) return send(res, 500, { error: 'Site missing' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(html);
+    });
+    return;
+  }
   const handler = routes[`${req.method} ${req.url.split('?')[0]}`];
   if (!handler) return send(res, 404, { error: 'Not found' });
   let raw = '';
-  req.on('data', c => { raw += c; if (raw.length > 10000) req.destroy(); });
+  req.on('data', c => { raw += c; if (raw.length > 3_000_000) req.destroy(); });
   req.on('end', () => {
     let body = {};
     try { body = raw ? JSON.parse(raw) : {}; } catch { return send(res, 400, { error: 'Bad JSON' }); }

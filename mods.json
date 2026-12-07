@@ -7,6 +7,14 @@
 			"hidden": true
 		},
 		{
+			"id": "drumstickgd.versus",
+			"name": "Versus",
+			"description": "Ranked 1v1 races on the same level",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "versus",
+			"icon": "versus"
+		},
+		{
 			"id": "drumstickgd.replay-mod",
 			"name": "Replay Mod",
 			"description": "Replays your runs exactly, for showcases",

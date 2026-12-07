@@ -1,0 +1,21 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.versus",
+	"name": "Drumstick's Versus",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "Ranked 1v1 races: same level, unlimited attempts, first to beat it wins.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
+	"settings": {
+		"show-overlay": {
+			"type": "bool",
+			"name": "Show match bar in levels",
+			"default": true
+		}
+	}
+}

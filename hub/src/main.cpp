@@ -31,6 +31,7 @@ static char const* iconSprite(std::string const& icon) {
     if (icon == "death-map") return "death-map.png"_spr;
     if (icon == "loop") return "loop.png"_spr;
     if (icon == "ghost") return "ghost.png"_spr;
+    if (icon == "versus") return "versus.png"_spr;
     return "drumsticks.png"_spr;
 }
 
@@ -206,11 +207,15 @@ class DrumstickPopup : public Popup {
 protected:
     LoadingSpinner* m_spinner = nullptr;
     std::vector<CCNode*> m_rows;
+    size_t m_page = 0;
+    CCMenu* m_arrows = nullptr;
+    CCMenuItemSpriteExtra* m_prev = nullptr;
+    CCMenuItemSpriteExtra* m_next = nullptr;
     std::vector<ModEntry> m_entries;
     bool m_downloading = false;
 
     bool init() {
-        if (!Popup::init(400.f, 310.f)) return false;
+        if (!Popup::init(400.f, 320.f)) return false;
         this->setTitle("Drumstick's Mods", "goldFont.fnt", .9f, 22.f);
 
         m_spinner = LoadingSpinner::create(36.f);
@@ -252,15 +257,16 @@ protected:
         for (auto row : m_rows) row->removeFromParent();
         m_rows.clear();
 
-        // place rows from the popup's visible frame, top down
+        // place rows from the popup's visible frame, top down, 4 per page
         auto box = m_bgSprite->boundingBox();
-        const float rowW = 360.f, gap = 4.f;
-        size_t count = std::min<size_t>(m_entries.size(), 5);
-        float rowH = count <= 3 ? 56.f : std::floor((box.size.height - 56.f - gap * count) / count);
-        float x = box.getMidX() - rowW / 2.f;
-        float y = box.getMaxY() - 46.f;
+        const float rowW = 340.f, rowH = 56.f, gap = 6.f;
+        const size_t perPage = 4;
+        size_t pages = std::max<size_t>(1, (m_entries.size() + perPage - 1) / perPage);
+        m_page = std::min(m_page, pages - 1);
 
-        for (size_t i = 0; i < count; i++) {
+        float x = box.getMidX() - rowW / 2.f;
+        float y = box.getMaxY() - 50.f;
+        for (size_t i = m_page * perPage; i < m_entries.size() && i < (m_page + 1) * perPage; i++) {
             y -= rowH;
             auto row = this->createRow(i, rowW, rowH);
             row->setPosition({ x, y });
@@ -268,6 +274,35 @@ protected:
             m_rows.push_back(row);
             y -= gap;
         }
+
+        if (!m_arrows) {
+            m_arrows = CCMenu::create();
+            m_arrows->setPosition({ 0.f, 0.f });
+            m_mainLayer->addChild(m_arrows, 10);
+            auto left = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+            left->setScale(.6f);
+            m_prev = CCMenuItemSpriteExtra::create(left, this, menu_selector(DrumstickPopup::onPrevPage));
+            m_prev->setPosition({ box.getMinX() - 4.f, box.getMidY() });
+            m_arrows->addChild(m_prev);
+            auto right = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+            right->setScale(.6f);
+            right->setFlipX(true);
+            m_next = CCMenuItemSpriteExtra::create(right, this, menu_selector(DrumstickPopup::onNextPage));
+            m_next->setPosition({ box.getMaxX() + 4.f, box.getMidY() });
+            m_arrows->addChild(m_next);
+        }
+        m_prev->setVisible(m_page > 0);
+        m_next->setVisible(m_page + 1 < pages);
+    }
+
+    void onPrevPage(CCObject*) {
+        if (m_page > 0) m_page--;
+        this->buildList();
+    }
+
+    void onNextPage(CCObject*) {
+        m_page++;
+        this->buildList();
     }
 
     static CCLabelBMFont* leftLabel(std::string const& text, char const* font, float scale, CCPoint pos) {

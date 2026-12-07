@@ -58,7 +58,8 @@ public:
     }
 
     void section(Mode mode, float x0) {
-        obj(PORTALS[mode], x0, 165);
+        // low enough that a player on the ground runs into it
+        obj(PORTALS[mode], x0, 45);
         float x = x0 + 300.f;
         float end = x0 + SECTION;
         switch (mode) {

@@ -5,11 +5,13 @@
 	},
 	"id": "drumstickgd.editor-mod",
 	"name": "Drumstick's Editor Mod",
-	"version": "v0.1.0",
+	"version": "v0.2.0",
 	"developer": "drumstickgd",
 	"description": "Playtest death markers, automatic backups, a timing ruler, player death heatmaps and an editor HUD.",
 	"resources": {
-		"sprites": ["resources/*.png"]
+		"sprites": [
+			"resources/*.png"
+		]
 	},
 	"settings": {
 		"death-markers": {
@@ -49,6 +51,12 @@
 			"type": "bool",
 			"name": "Editor HUD",
 			"description": "Editing time and object count at the top of the editor.",
+			"default": true
+		},
+		"object-info": {
+			"type": "bool",
+			"name": "Selected object info",
+			"description": "Shows the selected object's ID, position and groups.",
 			"default": true
 		}
 	}

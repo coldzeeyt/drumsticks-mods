@@ -4,6 +4,8 @@
 #include <Geode/modify/PlayerObject.hpp>
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
+#include <Geode/utils/Keyboard.hpp>
+#include <unordered_set>
 
 #include <chrono>
 #include <ctime>
@@ -124,6 +126,9 @@ class $modify(DrumstickEditorUI, EditorUI) {
         float sinceSave = 0.f;
         std::vector<int> crowd;
         float heatmapEndX = -1.f;
+        float endX = 0.f;
+        float sinceMeasure = 99.f;
+        int freeGroup = 0;
         async::TaskHolder<web::WebResponse> fetch;
     };
 
@@ -182,6 +187,15 @@ class $modify(DrumstickEditorUI, EditorUI) {
             }
         }
 
+        f->sinceMeasure += dt;
+        if (f->sinceMeasure >= 1.f) {
+            f->sinceMeasure = 0.f;
+            float endX = 0.f;
+            if (m_editorLayer->m_objects) for (auto obj : CCArrayExt<GameObject*>(m_editorLayer->m_objects)) endX = std::max(endX, obj->getPositionX());
+            f->endX = endX;
+            f->freeGroup = m_editorLayer->getNextFreeGroupID({});
+        }
+
         this->drawMarkers();
         this->drawHeatmap();
         this->updateHud();
@@ -197,8 +211,23 @@ class $modify(DrumstickEditorUI, EditorUI) {
             int session = (int)std::chrono::duration<double>(std::chrono::steady_clock::now() - f->sessionStart).count();
             text = fmt::format("{}   |   Total {}   |   {} objects",
                 formatDuration(session), formatDuration(this->totalSeconds()), m_editorLayer->m_objectCount.value());
+            Speed start = m_editorLayer->m_levelSettings ? m_editorLayer->m_levelSettings->m_startSpeed : Speed::Normal;
+            int len = (int)(f->endX / unitsPerSecond(start));
+            if (len > 0) text += fmt::format("   |   about {}:{:02} long", len / 60, len % 60);
+            text += fmt::format("   |   next free group {}", f->freeGroup);
             auto deaths = s_deaths.find(levelKey(m_editorLayer->m_level));
             if (deaths != s_deaths.end() && !deaths->second.empty()) text += fmt::format("   |   {} playtest deaths", deaths->second.size());
+        }
+
+        if (Mod::get()->getSettingValue<bool>("object-info") && m_selectedObject) {
+            auto obj = m_selectedObject;
+            std::string groups;
+            for (int i = 0; i < obj->m_groupCount && obj->m_groups; i++) {
+                groups += (groups.empty() ? "" : ", ") + std::to_string(obj->m_groups->at(i));
+            }
+            auto info = fmt::format("Object {}   at {:.1f}, {:.1f} blocks   groups: {}", obj->m_objectID,
+                obj->getPositionX() / 30.f, (obj->getPositionY() - 90.f) / 30.f, groups.empty() ? "none" : groups);
+            text = text.empty() ? info : text + "\n" + info;
         }
 
         if (Mod::get()->getSettingValue<bool>("ruler")) {
@@ -410,3 +439,37 @@ class $modify(DrumstickEditorPause, EditorPauseLayer) {
         EditorPauseLayer::onSaveAndExit(sender);
     }
 };
+
+// ---------------------------------------------------------------------------
+// Keys: F2 hides the editor UI, F3 selects every object with the same ID
+
+$on_mod(Loaded) {
+    KeyboardInputEvent().listen([](KeyboardInputData& data) {
+        if (data.action != KeyboardInputData::Action::Press) return ListenerResult::Propagate;
+        auto editor = LevelEditorLayer::get();
+        if (!editor || !editor->m_editorUI || PlayLayer::get()) return ListenerResult::Propagate;
+        auto ui = editor->m_editorUI;
+        if (data.key == KEY_F2) {
+            ui->setVisible(!ui->isVisible());
+            return ListenerResult::Stop;
+        }
+        if (data.key == KEY_F3) {
+            auto selected = ui->getSelectedObjects();
+            std::unordered_set<int> ids;
+            if (ui->m_selectedObject) ids.insert(ui->m_selectedObject->m_objectID);
+            if (selected) for (auto obj : CCArrayExt<GameObject*>(selected)) ids.insert(obj->m_objectID);
+            if (ids.empty()) {
+                Notification::create("Select an object first", NotificationIcon::Info)->show();
+                return ListenerResult::Stop;
+            }
+            auto pick = CCArray::create();
+            for (auto obj : CCArrayExt<GameObject*>(editor->m_objects)) if (ids.count(obj->m_objectID)) pick->addObject(obj);
+            ui->deselectAll();
+            ui->selectObjects(pick, false);
+            ui->updateButtons();
+            Notification::create(fmt::format("Selected {} objects", pick->count()), NotificationIcon::Success)->show();
+            return ListenerResult::Stop;
+        }
+        return ListenerResult::Propagate;
+    }).leak();
+}

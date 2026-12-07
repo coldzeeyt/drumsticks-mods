@@ -55,6 +55,14 @@
 			"icon": "death-map"
 		},
 		{
+			"id": "drumstickgd.death-tracker",
+			"name": "Death Tracker",
+			"description": "Your death map and stats when you beat a level",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "death-tracker",
+			"icon": "death-tracker"
+		},
+		{
 			"id": "drumstickgd.loop-mod",
 			"name": "Loop Mod",
 			"description": "Loop a section until it's consistent",

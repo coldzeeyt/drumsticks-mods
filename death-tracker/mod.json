@@ -1,0 +1,27 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.death-tracker",
+	"name": "Drumstick's Death Tracker",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "When you beat a level: your death map, attempts and time spent, on the level complete screen.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
+	"settings": {
+		"auto-open": {
+			"type": "bool",
+			"name": "Open when you beat a level",
+			"description": "Off: use the button on the level complete screen instead.",
+			"default": true
+		},
+		"count-practice": {
+			"type": "bool",
+			"name": "Count practice deaths",
+			"default": false
+		}
+	}
+}

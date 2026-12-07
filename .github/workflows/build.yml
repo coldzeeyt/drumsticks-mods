@@ -42,6 +42,9 @@ jobs:
           - path: arena
             tag-prefix: "arena-"
             latest: false
+          - path: death-tracker
+            tag-prefix: "death-tracker-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 

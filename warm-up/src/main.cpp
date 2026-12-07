@@ -1,6 +1,8 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/MenuLayer.hpp>
+#include <Geode/utils/web.hpp>
+#include <Geode/utils/async.hpp>
 
 #include <array>
 #include <random>
@@ -157,6 +159,46 @@ static void startSkillTest() {
     play(all, true);
 }
 
+static double skillScore() {
+    double sum = 0;
+    int n = 0;
+    for (int m = 0; m < ModeCount; m++) if (lastAcc(m) >= 0) { sum += lastAcc(m); n++; }
+    return n ? sum / n : -1;
+}
+
+static async::TaskHolder<web::WebResponse> s_levelFetch;
+
+// A real rated level from the GD servers, picked to fit your skill test score.
+static void startRealWarmup() {
+    double skill = skillScore();
+    if (skill < 0) {
+        Notification::create("Take the Skill Test first", NotificationIcon::Info)->show();
+        return;
+    }
+    Notification::create("Finding a level for you", NotificationIcon::Loading, 2.f)->show();
+    s_levelFetch.spawn(web::WebRequest().get(fmt::format("https://drumsticks-arena.up.railway.app/warmup-level?skill={:.1f}", skill)),
+        [](web::WebResponse res) {
+            auto json = res.json();
+            if (!res.ok() || json.isErr()) {
+                Notification::create("Couldn't get a level right now", NotificationIcon::Error)->show();
+                return;
+            }
+            auto v = json.unwrap();
+            int id = (int)v["id"].asInt().unwrapOr(0);
+            if (id <= 0) {
+                Notification::create("Couldn't get a level right now", NotificationIcon::Error)->show();
+                return;
+            }
+            auto level = GameLevelManager::get()->getSavedLevel(id);
+            if (!level) {
+                level = GJGameLevel::create();
+                level->m_levelID = id;
+                level->m_levelName = v["name"].asString().unwrapOr("Warm-up");
+            }
+            CCDirector::get()->pushScene(CCTransitionFade::create(.5f, LevelInfoLayer::scene(level, false)));
+        });
+}
+
 static void startWarmup() {
     // weaker gamemodes come up more often
     std::array<double, ModeCount> weight {};
@@ -274,7 +316,7 @@ class $modify(WarmupPlayLayer, PlayLayer) {
 class WarmupPopup : public Popup {
 protected:
     bool init() {
-        if (!Popup::init(360.f, 280.f)) return false;
+        if (!Popup::init(380.f, 280.f)) return false;
         this->setTitle("Drumstick's Warm-up", "goldFont.fnt", .8f, 20.f);
         auto box = m_bgSprite->boundingBox();
 
@@ -309,14 +351,15 @@ protected:
         auto menu = CCMenu::create();
         menu->setPosition({ 0.f, 0.f });
         m_mainLayer->addChild(menu);
-        auto test = ButtonSprite::create("Skill Test", 110, true, "goldFont.fnt", "GJ_button_02.png", 30.f, .7f);
-        auto testBtn = CCMenuItemSpriteExtra::create(test, this, menu_selector(WarmupPopup::onTest));
-        testBtn->setPosition({ box.getMidX() - 66.f, box.getMinY() + 28.f });
-        menu->addChild(testBtn);
-        auto warm = ButtonSprite::create("Warm Up", 110, true, "goldFont.fnt", "GJ_button_01.png", 30.f, .7f);
-        auto warmBtn = CCMenuItemSpriteExtra::create(warm, this, menu_selector(WarmupPopup::onWarmup));
-        warmBtn->setPosition({ box.getMidX() + 66.f, box.getMinY() + 28.f });
-        menu->addChild(warmBtn);
+        auto add = [&](char const* text, char const* bg, SEL_MenuHandler sel, float dx) {
+            auto spr = ButtonSprite::create(text, 92, true, "goldFont.fnt", bg, 30.f, .6f);
+            auto btn = CCMenuItemSpriteExtra::create(spr, this, sel);
+            btn->setPosition({ box.getMidX() + dx, box.getMinY() + 28.f });
+            menu->addChild(btn);
+        };
+        add("Skill Test", "GJ_button_02.png", menu_selector(WarmupPopup::onTest), -112.f);
+        add("Real Level", "GJ_button_01.png", menu_selector(WarmupPopup::onReal), 0.f);
+        add("Drills", "GJ_button_04.png", menu_selector(WarmupPopup::onWarmup), 112.f);
         return true;
     }
 
@@ -324,6 +367,12 @@ protected:
         this->onClose(nullptr);
         if (PlayLayer::get()) return Notification::create("Leave the level first", NotificationIcon::Info)->show();
         startSkillTest();
+    }
+
+    void onReal(CCObject*) {
+        this->onClose(nullptr);
+        if (PlayLayer::get()) return Notification::create("Leave the level first", NotificationIcon::Info)->show();
+        startRealWarmup();
     }
 
     void onWarmup(CCObject*) {

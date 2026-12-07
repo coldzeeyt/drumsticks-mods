@@ -1,0 +1,311 @@
+// Drumstick's Versus server: accounts, Elo ranks, matchmaking and matches.
+// Plain Node, no dependencies. Ratings live in a JSON file on a Railway volume.
+
+const http = require('http');
+const https = require('https');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DB_FILE = path.join(DATA_DIR, 'players.json');
+
+const MATCH_LENGTH_MS = 10 * 60 * 1000;
+const START_DELAY_MS = Number(process.env.START_DELAY_MS ?? 8000);       // time to download the level before the clock starts
+const WIDEN_AFTER_MS = 30 * 1000;      // after this, match with anyone searching
+const NEAR_RANGE = 150;                // rating gap allowed before widening
+const STALE_TICKET_MS = 15 * 1000;     // a ticket nobody polls for this long is dropped
+const K = 32;
+
+// ---------------------------------------------------------------------------
+// Players
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+let players = {};
+try { players = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch {}
+
+let saveTimer = null;
+function save() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(players));
+    fs.renameSync(tmp, DB_FILE);
+  }, 500);
+}
+
+const TIERS = [
+  { name: 'Bronze', min: 0 },
+  { name: 'Silver', min: 1100 },
+  { name: 'Gold', min: 1250 },
+  { name: 'Platinum', min: 1400 },
+  { name: 'Diamond', min: 1550 },
+  { name: 'Champion', min: 1700 },
+];
+function tierOf(rating) {
+  let t = TIERS[0];
+  for (const tier of TIERS) if (rating >= tier.min) t = tier;
+  return t.name;
+}
+
+function publicPlayer(p) {
+  return { name: p.name, rating: Math.round(p.rating), tier: tierOf(p.rating), wins: p.wins, losses: p.losses, draws: p.draws };
+}
+
+// Every request carries the GD account ID, username and a per-install token.
+// The first token seen for an account is kept, so nobody else can play as you.
+function auth(req, body) {
+  const id = String(body.accountID || '');
+  const token = String(req.headers['x-drumstick-token'] || '');
+  const name = String(body.username || '').slice(0, 20);
+  if (!/^\d+$/.test(id) || id === '0' || token.length < 16) return { error: 'Log in to your GD account to play Versus' };
+  let p = players[id];
+  if (!p) {
+    p = players[id] = { name, token, rating: 1000, wins: 0, losses: 0, draws: 0 };
+    save();
+  } else if (p.token !== token) {
+    return { error: 'This account is linked to another install' };
+  } else if (name && p.name !== name) {
+    p.name = name;
+    save();
+  }
+  return { id, p };
+}
+
+// ---------------------------------------------------------------------------
+// Levels: random rated levels from the GD servers, harder for higher ranks
+
+const LEVEL_FILTERS = {
+  Bronze: [{ diff: '1,2' }],
+  Silver: [{ diff: '3' }],
+  Gold: [{ diff: '4' }],
+  Platinum: [{ diff: '5' }],
+  Diamond: [{ diff: '-2', demonFilter: '1' }, { diff: '-2', demonFilter: '2' }],
+  Champion: [{ diff: '-2', demonFilter: '3' }],
+};
+
+function gdRequest(endpoint, form) {
+  return new Promise((resolve, reject) => {
+    const body = new URLSearchParams(form).toString();
+    const req = https.request({
+      hostname: 'www.boomlings.com',
+      path: '/database/' + endpoint,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'Content-Length': Buffer.byteLength(body), 'User-Agent': '' },
+      timeout: 8000,
+    }, res => {
+      let data = '';
+      res.on('data', c => (data += c));
+      res.on('end', () => resolve(data));
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.end(body);
+  });
+}
+
+async function pickLevel(tier) {
+  if (process.env.MOCK_LEVEL) return { id: Number(process.env.MOCK_LEVEL), name: 'Test Level' };
+  const options = LEVEL_FILTERS[tier] || LEVEL_FILTERS.Bronze;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const filter = options[Math.floor(Math.random() * options.length)];
+    const form = {
+      secret: 'Wmfd2893gb7', gameVersion: '22', binaryVersion: '45',
+      type: '2', star: '1', len: '0,1,2,3', page: String(Math.floor(Math.random() * 30)),
+      diff: filter.diff,
+    };
+    if (filter.demonFilter) form.demonFilter = filter.demonFilter;
+    try {
+      const text = await gdRequest('getGJLevels21.php', form);
+      if (!text || text === '-1') continue;
+      const levels = text.split('#')[0].split('|').map(entry => {
+        const parts = entry.split(':');
+        const obj = {};
+        for (let i = 0; i + 1 < parts.length; i += 2) obj[parts[i]] = parts[i + 1];
+        return { id: Number(obj['1']), name: obj['2'] };
+      }).filter(l => l.id > 0);
+      if (levels.length) return levels[Math.floor(Math.random() * levels.length)];
+    } catch (e) {
+      console.log('level fetch failed:', e.message);
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Matchmaking
+
+const tickets = new Map(); // ticket -> { id, rating, since, lastSeen, matchId, failed }
+const matches = new Map(); // matchId -> match
+const activeMatchOf = new Map(); // account id -> matchId
+
+function tryMatch(ticketId) {
+  const me = tickets.get(ticketId);
+  if (!me || me.matchId || me.pairing) return;
+  const now = Date.now();
+  let best = null;
+  for (const [otherId, other] of tickets) {
+    if (otherId === ticketId || other.matchId || other.pairing || other.id === me.id) continue;
+    const gap = Math.abs(other.rating - me.rating);
+    const widened = now - me.since > WIDEN_AFTER_MS || now - other.since > WIDEN_AFTER_MS;
+    if (gap > NEAR_RANGE && !widened) continue;
+    if (!best || gap < best.gap) best = { otherId, other, gap };
+  }
+  if (!best) return;
+
+  me.pairing = best.other.pairing = true;
+  const avg = (me.rating + best.other.rating) / 2;
+  pickLevel(tierOf(avg)).then(level => {
+    me.pairing = best.other.pairing = false;
+    if (!level) { me.failed = best.other.failed = 'Could not get a level from the GD servers, try again'; return; }
+    const matchId = crypto.randomBytes(8).toString('hex');
+    const startsAt = Date.now() + START_DELAY_MS;
+    matches.set(matchId, {
+      id: matchId, levelID: level.id, levelName: level.name,
+      players: [me.id, best.other.id],
+      best: { [me.id]: 0, [best.other.id]: 0 },
+      startsAt, endsAt: startsAt + MATCH_LENGTH_MS,
+      finished: false, winner: null, changes: {},
+    });
+    me.matchId = best.other.matchId = matchId;
+    activeMatchOf.set(me.id, matchId);
+    activeMatchOf.set(best.other.id, matchId);
+  });
+}
+
+function finish(match, winner) {
+  if (match.finished) return;
+  match.finished = true;
+  match.winner = winner; // account id, or 'draw'
+  const [a, b] = match.players;
+  const pa = players[a], pb = players[b];
+  const expectedA = 1 / (1 + Math.pow(10, (pb.rating - pa.rating) / 400));
+  const scoreA = winner === 'draw' ? 0.5 : winner === a ? 1 : 0;
+  const delta = K * (scoreA - expectedA);
+  pa.rating += delta;
+  pb.rating -= delta;
+  match.changes = { [a]: Math.round(delta), [b]: -Math.round(delta) };
+  if (winner === 'draw') { pa.draws++; pb.draws++; }
+  else if (winner === a) { pa.wins++; pb.losses++; }
+  else { pb.wins++; pa.losses++; }
+  activeMatchOf.delete(a);
+  activeMatchOf.delete(b);
+  save();
+}
+
+function checkTimeout(match) {
+  if (match.finished || Date.now() < match.endsAt) return;
+  const [a, b] = match.players;
+  const ba = match.best[a], bb = match.best[b];
+  finish(match, ba === bb ? 'draw' : ba > bb ? a : b);
+}
+
+function matchView(match, id) {
+  checkTimeout(match);
+  const other = match.players.find(p => p !== id);
+  return {
+    matchId: match.id,
+    levelID: match.levelID,
+    levelName: match.levelName,
+    opponent: { ...publicPlayer(players[other]), best: match.best[other] },
+    myBest: match.best[id],
+    startsIn: Math.max(0, match.startsAt - Date.now()),
+    timeLeft: Math.max(0, Math.min(MATCH_LENGTH_MS, match.endsAt - Date.now())),
+    finished: match.finished,
+    result: match.finished ? (match.winner === 'draw' ? 'draw' : match.winner === id ? 'win' : 'loss') : null,
+    ratingChange: match.finished ? match.changes[id] : null,
+    me: publicPlayer(players[id]),
+  };
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [t, ticket] of tickets) if (!ticket.matchId && now - ticket.lastSeen > STALE_TICKET_MS) tickets.delete(t);
+  for (const [, match] of matches) checkTimeout(match);
+  for (const [id, match] of matches) if (match.finished && now - match.endsAt > 30 * 60 * 1000) matches.delete(id);
+}, 5000);
+
+// ---------------------------------------------------------------------------
+// HTTP
+
+function send(res, status, obj) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(obj));
+}
+
+const routes = {
+  // your rank, plus the match you're in if any
+  'POST /me': (req, body, user) => {
+    const matchId = activeMatchOf.get(user.id);
+    const match = matchId && matches.get(matchId);
+    return { me: publicPlayer(user.p), match: match ? matchView(match, user.id) : null };
+  },
+  'POST /queue': (req, body, user) => {
+    const existing = activeMatchOf.get(user.id);
+    if (existing && matches.get(existing)) return { matched: true, match: matchView(matches.get(existing), user.id) };
+    for (const [t, ticket] of tickets) if (ticket.id === user.id && !ticket.matchId) tickets.delete(t);
+    const ticket = crypto.randomBytes(8).toString('hex');
+    tickets.set(ticket, { id: user.id, rating: user.p.rating, since: Date.now(), lastSeen: Date.now(), matchId: null });
+    tryMatch(ticket);
+    return { ticket };
+  },
+  'POST /queue/status': (req, body, user) => {
+    const ticket = tickets.get(String(body.ticket));
+    if (!ticket || ticket.id !== user.id) return { error: 'Search expired, try again' };
+    ticket.lastSeen = Date.now();
+    if (ticket.failed) { tickets.delete(String(body.ticket)); return { error: ticket.failed }; }
+    if (!ticket.matchId) {
+      tryMatch(String(body.ticket));
+      return { matched: false, waited: Date.now() - ticket.since };
+    }
+    tickets.delete(String(body.ticket));
+    return { matched: true, match: matchView(matches.get(ticket.matchId), user.id) };
+  },
+  'POST /queue/cancel': (req, body, user) => {
+    const ticket = tickets.get(String(body.ticket));
+    if (ticket && ticket.id === user.id && !ticket.matchId) tickets.delete(String(body.ticket));
+    return { ok: true };
+  },
+  // report your best percent; completed = you beat the level
+  'POST /match/progress': (req, body, user) => {
+    const match = matches.get(String(body.matchId));
+    if (!match || !match.players.includes(user.id)) return { error: 'Match not found' };
+    checkTimeout(match);
+    if (!match.finished && Date.now() >= match.startsAt) {
+      const pct = Math.max(0, Math.min(100, Number(body.percent) || 0));
+      if (pct > match.best[user.id]) match.best[user.id] = pct;
+      if (body.completed) { match.best[user.id] = 100; finish(match, user.id); }
+    }
+    return { match: matchView(match, user.id) };
+  },
+  'POST /match/forfeit': (req, body, user) => {
+    const match = matches.get(String(body.matchId));
+    if (!match || !match.players.includes(user.id)) return { error: 'Match not found' };
+    if (!match.finished) finish(match, match.players.find(p => p !== user.id));
+    return { match: matchView(match, user.id) };
+  },
+};
+
+http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true });
+  if (req.method === 'GET' && req.url === '/') return send(res, 200, { name: "Drumstick's Versus" });
+  const handler = routes[`${req.method} ${req.url.split('?')[0]}`];
+  if (!handler) return send(res, 404, { error: 'Not found' });
+  let raw = '';
+  req.on('data', c => { raw += c; if (raw.length > 10000) req.destroy(); });
+  req.on('end', () => {
+    let body = {};
+    try { body = raw ? JSON.parse(raw) : {}; } catch { return send(res, 400, { error: 'Bad JSON' }); }
+    const user = auth(req, body);
+    if (user.error) return send(res, 403, { error: user.error });
+    try {
+      const out = handler(req, body, user);
+      send(res, out && out.error ? 400 : 200, out);
+    } catch (e) {
+      console.error(e);
+      send(res, 500, { error: 'Server error' });
+    }
+  });
+}).listen(PORT, () => console.log(`Drumstick's Versus listening on ${PORT}`));

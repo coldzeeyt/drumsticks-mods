@@ -9,20 +9,34 @@
 	"developer": "drumstickgd",
 	"description": "A free mod menu: noclip, hitboxes, speedhack, startpos switcher, status labels and more.",
 	"resources": {
-		"sprites": ["resources/*.png"]
+		"sprites": [
+			"resources/*.png"
+		]
 	},
 	"settings": {
 		"menu-key": {
 			"type": "string",
 			"name": "Open menu with",
 			"default": "Insert",
-			"one-of": ["Insert", "Tab", "Right Shift", "Home", "F9"]
+			"one-of": [
+				"Insert",
+				"Tab",
+				"Right Shift",
+				"Home",
+				"F9"
+			]
 		},
 		"drumstick-tab": {
 			"type": "bool",
 			"name": "Drumstick mods tab",
 			"description": "Adds a tab to the menu with the settings of every Drumstick mod you have installed.",
 			"default": false
+		},
+		"status-message": {
+			"type": "string",
+			"name": "Status message",
+			"description": "Shown in the status list when Message is on.",
+			"default": ""
 		}
 	}
 }

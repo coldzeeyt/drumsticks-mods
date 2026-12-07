@@ -4,6 +4,7 @@
 #include <Geode/modify/PlayerObject.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GameManager.hpp>
+#include <Geode/modify/CCTextInputNode.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/utils/Keyboard.hpp>
 #include <Windows.h>
@@ -59,17 +60,32 @@ static std::vector<Hack> const& hacks() {
         { "no-wave-trail", "No Wave Trail", "Visual", false },
         { "rainbow-icon", "Rainbow Icon", "Visual", false },
 
-        { "accurate-percent", "Accurate Percentage", "Status", false },
-        { "show-fps", "FPS", "Status", false },
-        { "show-cps", "Clicks per Second", "Status", false },
+        { "hide-status", "Hide Status", "Status", false },
+        { "status-font", "Font", "Status", false, Kind::Number, 0.f, 3.f, 1.f, 0.f },
+        { "status-corner", "Position", "Status", false, Kind::Number, 0.f, 3.f, 1.f, 0.f },
+        { "status-scale", "Scale", "Status", false, Kind::Number, .2f, 1.f, .1f, .4f },
+        { "status-opacity", "Opacity", "Status", false, Kind::Number, .1f, 1.f, .1f, .7f },
+        { "show-message", "Message (set it in the mod's settings)", "Status", false },
+        { "show-testmode", "Testmode", "Status", false },
+        { "cheat-indicator", "Cheat Indicator", "Status", false },
+        { "show-fps", "FPS Counter", "Status", false },
+        { "show-cps", "CPS Counter", "Status", false },
+        { "show-best-run", "Best Run", "Status", false },
+        { "show-noclip-acc", "Noclip Accuracy", "Status", false },
+        { "show-noclip", "Noclip Deaths", "Status", false },
         { "show-attempts", "Attempts", "Status", false },
         { "show-total-attempts", "Total Attempts", "Status", false },
+        { "show-attempt-jumps", "Jumps", "Status", false },
         { "show-jumps", "Total Jumps", "Status", false },
+        { "show-percent", "Percentage", "Status", false },
+        { "accurate-percent", "Accurate Percentage", "Status", false },
+        { "show-level-time", "Level Time", "Status", false },
         { "show-session", "Session Time", "Status", false },
         { "show-clock", "Clock", "Status", false },
-        { "show-best-run", "Best Run", "Status", false },
-        { "show-noclip", "Noclip Deaths", "Status", false },
-        { "cheat-indicator", "Cheat Indicator", "Status", false },
+        { "show-frame", "Frame Counter", "Status", false },
+        { "show-position", "Position", "Status", false },
+        { "show-velocity", "Velocity", "Status", false },
+        { "show-dead", "Dead", "Status", false },
 
         { "fps-bypass", "FPS Bypass", "Universal", false },
         { "fps", "FPS", "Universal", false, Kind::Number, 30.f, 480.f, 30.f, 240.f },
@@ -413,6 +429,10 @@ protected:
 
     std::string formatValue(Hack const& h) {
         float v = num(h.id);
+        static char const* fonts[] = { "Big Font", "Gold Font", "Chat Font", "Pusab" };
+        static char const* corners[] = { "Top Left", "Top Right", "Bottom Left", "Bottom Right" };
+        if (h.id == "status-font") return fonts[std::clamp((int)v, 0, 3)];
+        if (h.id == "status-corner") return corners[std::clamp((int)v, 0, 3)];
         if (h.step < 1.f) return fmt::format("{:.1f}x", v);
         if (h.id == "drill-end" || h.id == "jump-to") return fmt::format("{}%", (int)v);
         return std::to_string((int)v);
@@ -634,6 +654,8 @@ class $modify(MenuPlayLayer, PlayLayer) {
         float hue = 0.f;
         bool rainbowWasOn = false;
         float autoClock = 0.f;
+        int statusFont = -1;
+        float attemptTime = 0.f;
         bool autoHeld = false;
         CCDrawNode* replayDraw = nullptr;
     };
@@ -644,14 +666,9 @@ class $modify(MenuPlayLayer, PlayLayer) {
         f->sessionStart = std::chrono::steady_clock::now();
         clearCheated();
 
-        f->status = CCLabelBMFont::create("", "bigFont.fnt");
-        f->status->setAnchorPoint({ 0.f, 1.f });
-        f->status->setScale(.32f);
-        f->status->setOpacity(170);
-        f->status->setAlignment(kCCTextAlignmentLeft);
+        f->statusFont = -1;
         auto win = CCDirector::get()->getWinSize();
-        f->status->setPosition({ 6.f, win.height - 22.f });
-        this->addChild(f->status, 1100);
+        this->styleStatus();
 
         f->indicator = CCDrawNode::create();
         f->indicator->setPosition({ win.width - 10.f, win.height - 10.f });
@@ -773,13 +790,42 @@ class $modify(MenuPlayLayer, PlayLayer) {
         }
 
         if (dt > 0.f) f->fps = f->fps * .9f + (1.f / dt) * .1f;
+        if (m_player1 && !m_playerDied) f->attemptTime += dt;
         this->updateTools(dt);
         this->updateStatus();
     }
 
+    void styleStatus() {
+        auto f = m_fields.self();
+        int font = std::clamp((int)num("status-font"), 0, 3);
+        if (font != f->statusFont) {
+            static char const* files[] = { "bigFont.fnt", "goldFont.fnt", "chatFont.fnt", "gjFont01.fnt" };
+            f->statusFont = font;
+            if (f->status) f->status->removeFromParent();
+            f->status = CCLabelBMFont::create("", files[font]);
+            this->addChild(f->status, 1100);
+        }
+        auto win = CCDirector::get()->getWinSize();
+        int corner = std::clamp((int)num("status-corner"), 0, 3);
+        bool right = corner % 2 == 1, bottom = corner >= 2;
+        f->status->setAnchorPoint({ right ? 1.f : 0.f, bottom ? 0.f : 1.f });
+        f->status->setAlignment(right ? kCCTextAlignmentRight : kCCTextAlignmentLeft);
+        f->status->setPosition({ right ? win.width - 6.f : 6.f, bottom ? 6.f : win.height - 22.f });
+        float scale = num("status-scale") * (font == 2 ? 1.6f : 1.f);
+        f->status->setScale(scale);
+        f->status->setOpacity((GLubyte)(255 * std::clamp(num("status-opacity"), .1f, 1.f)));
+        f->status->setVisible(!on("hide-status"));
+    }
+
     void updateStatus() {
         auto f = m_fields.self();
+        this->styleStatus();
         std::vector<std::string> lines;
+        if (on("show-message")) {
+            auto msg = Mod::get()->getSettingValue<std::string>("status-message");
+            if (!msg.empty()) lines.push_back(msg);
+        }
+        if (on("show-testmode") && m_isTestMode && !f->forcedTestMode) lines.push_back("Testmode");
         auto now = std::chrono::steady_clock::now();
         double t = std::chrono::duration<double>(now.time_since_epoch()).count();
         while (!f->clicks.empty() && t - f->clicks.front() > 1.0) f->clicks.pop_front();
@@ -801,10 +847,22 @@ class $modify(MenuPlayLayer, PlayLayer) {
             lines.push_back(fmt::format("{}:{:02} {}", h, local.tm_min, local.tm_hour < 12 ? "AM" : "PM"));
         }
         if (on("show-best-run")) lines.push_back(fmt::format("Best run {}%", f->bestRun));
-        if (on("show-noclip") && on("noclip")) {
+        if (on("show-noclip-acc") && on("noclip")) {
             float acc = f->frames ? 100.f * (1.f - (float)f->deadFrames / (float)f->frames) : 100.f;
-            lines.push_back(fmt::format("Noclip {} deaths  {:.1f}%", f->noclipDeaths, acc));
+            lines.push_back(fmt::format("Noclip accuracy {:.2f}%", acc));
         }
+        if (on("show-noclip") && on("noclip")) lines.push_back(fmt::format("{} noclip deaths", f->noclipDeaths));
+        if (on("show-attempt-jumps")) lines.push_back(fmt::format("{} jumps", f->attemptClicks));
+        if (on("show-percent")) lines.push_back(fmt::format("{:.2f}%", std::clamp(this->getCurrentPercent(), 0.f, 100.f)));
+        if (on("show-level-time")) {
+            int ms = (int)(f->attemptTime * 1000.f);
+            lines.push_back(fmt::format("{}:{:02}.{:03}", ms / 60000, ms / 1000 % 60, ms % 1000));
+        }
+        if (on("show-frame")) lines.push_back(fmt::format("Frame {}", m_gameState.m_currentProgress));
+        if (on("show-position") && m_player1) lines.push_back(fmt::format("X {:.1f}  Y {:.1f}", m_player1->getPositionX(), m_player1->getPositionY()));
+        if (on("show-velocity") && m_player1) lines.push_back(fmt::format("Velocity {:.2f}", m_player1->getYVelocity()));
+        if (on("show-dead")) lines.push_back(m_playerDied ? "Dead" : "Alive");
+
 
         this->toolLines(lines);
 
@@ -832,6 +890,7 @@ class $modify(MenuPlayLayer, PlayLayer) {
         f->passedBest = false;
         f->drillQueued = false;
         f->attemptClicks = 0;
+        f->attemptTime = 0.f;
         f->beatClock = 0.f;
         this->drawTools();
     }

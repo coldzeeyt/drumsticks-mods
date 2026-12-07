@@ -309,3 +309,6 @@ http.createServer((req, res) => {
     }
   });
 }).listen(PORT, () => console.log(`Drumstick's Versus listening on ${PORT}`));
+
+// Startup check that the GD servers answer from here.
+pickLevel('Gold').then(level => console.log('level self-test:', level ? `${level.id} ${level.name}` : 'FAILED'));

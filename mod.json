@@ -1,0 +1,14 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.mods",
+	"name": "Drumstick's Mods",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "Install, update and configure all of Drumstick's mods.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	}
+}

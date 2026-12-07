@@ -15,11 +15,36 @@
 			"icon": "replay"
 		},
 		{
+			"id": "drumstickgd.ghost-mod",
+			"name": "Ghost Mod",
+			"description": "Race a ghost of your best run",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "ghost-mod",
+			"icon": "ghost"
+		},
+		{
+			"id": "drumstickgd.death-map",
+			"name": "Death Map",
+			"description": "See where you die most",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "death-map",
+			"icon": "death-map"
+		},
+		{
+			"id": "drumstickgd.loop-mod",
+			"name": "Loop Mod",
+			"description": "Loop a section until it's consistent",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "loop-mod",
+			"icon": "loop"
+		},
+		{
 			"id": "drumstickgd.emote-mod",
 			"name": "Emote Mod",
-			"description": "Number keys play sounds",
-			"icon": "emote",
-			"coming-soon": true
+			"description": "Number keys play your sound clips",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "emote-mod",
+			"icon": "emote"
 		}
 	]
 }

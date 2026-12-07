@@ -28,6 +28,9 @@ struct ModEntry {
 static char const* iconSprite(std::string const& icon) {
     if (icon == "replay") return "replay.png"_spr;
     if (icon == "emote") return "emote.png"_spr;
+    if (icon == "death-map") return "death-map.png"_spr;
+    if (icon == "loop") return "loop.png"_spr;
+    if (icon == "ghost") return "ghost.png"_spr;
     return "drumsticks.png"_spr;
 }
 
@@ -207,7 +210,7 @@ protected:
     bool m_downloading = false;
 
     bool init() {
-        if (!Popup::init(380.f, 250.f)) return false;
+        if (!Popup::init(400.f, 310.f)) return false;
         this->setTitle("Drumstick's Mods", "goldFont.fnt", .9f, 22.f);
 
         m_spinner = LoadingSpinner::create(36.f);
@@ -251,13 +254,15 @@ protected:
 
         // place rows from the popup's visible frame, top down
         auto box = m_bgSprite->boundingBox();
-        const float rowW = 340.f, rowH = 56.f, gap = 6.f;
+        const float rowW = 360.f, gap = 4.f;
+        size_t count = std::min<size_t>(m_entries.size(), 5);
+        float rowH = count <= 3 ? 56.f : std::floor((box.size.height - 56.f - gap * count) / count);
         float x = box.getMidX() - rowW / 2.f;
         float y = box.getMaxY() - 46.f;
 
-        for (size_t i = 0; i < m_entries.size() && i < 3; i++) {
+        for (size_t i = 0; i < count; i++) {
             y -= rowH;
-            auto row = this->createRow(i, rowW);
+            auto row = this->createRow(i, rowW, rowH);
             row->setPosition({ x, y });
             m_mainLayer->addChild(row, 5);
             m_rows.push_back(row);
@@ -273,9 +278,9 @@ protected:
         return label;
     }
 
-    CCNode* createRow(size_t index, float width) {
+    CCNode* createRow(size_t index, float width, float height) {
         auto const& e = m_entries[index];
-        const float height = 56.f;
+        float k = height / 56.f; // shrink everything a little when rows are shorter
 
         auto row = CCNode::create();
         row->setContentSize({ width, height });
@@ -290,20 +295,20 @@ protected:
         row->addChild(bg);
 
         auto icon = CircleButtonSprite::createWithSprite(iconSprite(e.icon), 1.f, CircleBaseColor::Green, CircleBaseSize::Small);
-        icon->setScale(.8f);
+        icon->setScale(.8f * k);
         icon->setPosition({ 26.f, height / 2.f });
         row->addChild(icon);
 
         const float textX = 52.f;
         const float textMax = width - textX - 110.f;
 
-        auto name = leftLabel(e.name, "bigFont.fnt", .45f, { textX, height / 2.f + 14.f });
-        geode::cocos::limitNodeWidth(name, textMax, .45f, .2f);
+        auto name = leftLabel(e.name, "bigFont.fnt", .45f * k, { textX, height / 2.f + 14.f * k });
+        geode::cocos::limitNodeWidth(name, textMax, .45f * k, .2f);
         row->addChild(name);
 
-        auto desc = leftLabel(e.description, "chatFont.fnt", .6f, { textX, height / 2.f - 1.f });
+        auto desc = leftLabel(e.description, "chatFont.fnt", .6f * k, { textX, height / 2.f - 1.f });
         desc->setColor({ 235, 210, 170 });
-        geode::cocos::limitNodeWidth(desc, textMax, .6f, .3f);
+        geode::cocos::limitNodeWidth(desc, textMax, .6f * k, .3f);
         row->addChild(desc);
 
         auto installed = Loader::get()->getInstalledMod(e.id);
@@ -330,9 +335,9 @@ protected:
         else {
             status = e.version.empty() ? "Not installed" : fmt::format("Not installed (v{})", e.version);
         }
-        auto statusLabel = leftLabel(status, "goldFont.fnt", .42f, { textX, height / 2.f - 16.f });
+        auto statusLabel = leftLabel(status, "goldFont.fnt", .42f * k, { textX, height / 2.f - 16.f * k });
         statusLabel->setColor(statusColor);
-        geode::cocos::limitNodeWidth(statusLabel, textMax, .42f, .2f);
+        geode::cocos::limitNodeWidth(statusLabel, textMax, .42f * k, .2f);
         row->addChild(statusLabel);
 
         auto menu = CCMenu::create();

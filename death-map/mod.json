@@ -1,0 +1,34 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.death-map",
+	"name": "Drumstick's Death Map",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "Shows where you die most on each level.",
+	"resources": {
+		"sprites": [
+			"resources/*.png"
+		]
+	},
+	"settings": {
+		"show-map": {
+			"type": "bool",
+			"name": "Show death map",
+			"default": true
+		},
+		"practice-only": {
+			"type": "bool",
+			"name": "Only in practice mode",
+			"description": "Hide the map during normal attempts.",
+			"default": false
+		},
+		"count-practice": {
+			"type": "bool",
+			"name": "Count practice deaths",
+			"default": true
+		}
+	}
+}

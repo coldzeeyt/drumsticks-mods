@@ -1,0 +1,39 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.ghost-mod",
+	"name": "Drumstick's Ghost Mod",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "Race a ghost of your best run.",
+	"resources": {
+		"sprites": [
+			"resources/*.png"
+		]
+	},
+	"settings": {
+		"show-ghost": {
+			"type": "bool",
+			"name": "Show ghost",
+			"default": true
+		},
+		"opacity": {
+			"type": "int",
+			"name": "Ghost opacity",
+			"default": 110,
+			"min": 20,
+			"max": 255,
+			"control": {
+				"slider": true
+			}
+		},
+		"record-practice": {
+			"type": "bool",
+			"name": "Use practice runs",
+			"description": "Let practice-mode attempts become your ghost.",
+			"default": false
+		}
+	}
+}

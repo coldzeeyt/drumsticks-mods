@@ -50,6 +50,8 @@ struct State {
 
     bool restoreTestMode = false;
     bool savedTestMode = false;
+
+    CCNode* clickLayer = nullptr; // white circles marking every click during a replay
 };
 
 static State g;
@@ -118,10 +120,34 @@ static bool isPlayLayer(GJBaseGameLayer* layer) {
     return pl && static_cast<GJBaseGameLayer*>(pl) == layer;
 }
 
+static void clearClickMarks() {
+    if (g.clickLayer) {
+        g.clickLayer->removeFromParent();
+        g.clickLayer = nullptr;
+    }
+}
+
 class $modify(ReplayBaseLayer, GJBaseGameLayer) {
+    void markClick(PlayerObject* player) {
+        if (!player || !m_objectLayer) return;
+        if (!g.clickLayer) {
+            g.clickLayer = CCNode::create();
+            g.clickLayer->setID("click-marks"_spr);
+            m_objectLayer->addChild(g.clickLayer, 9999);
+        }
+        auto dot = CCDrawNode::create();
+        dot->drawCircle(player->getPosition(), 7.f, { 1.f, 1.f, 1.f, .9f }, 2.f, { 0.f, 0.f, 0.f, .55f }, 24);
+        g.clickLayer->addChild(dot);
+    }
+
     void handleButton(bool down, int button, bool isPlayer1) {
-        // while replaying, only inputs coming out of the (replaced) queue get through
-        if (g.mode == Mode::Replay && !g.inQueue && isPlayLayer(this)) return;
+        if (g.mode == Mode::Replay && isPlayLayer(this)) {
+            // while replaying, only inputs coming out of the (replaced) queue get through
+            if (!g.inQueue) return;
+            GJBaseGameLayer::handleButton(down, button, isPlayer1);
+            if (down) this->markClick(isPlayer1 ? m_player1 : m_player2);
+            return;
+        }
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
     }
 
@@ -206,6 +232,7 @@ class $modify(ReplayPlayLayer, PlayLayer) {
 
     void resetLevel() {
         if (g.mode == Mode::Replay) this->endReplay();
+        clearClickMarks();
         this->restoreTestModeIfNeeded();
         PlayLayer::resetLevel();
 
@@ -249,7 +276,7 @@ class $modify(ReplayPlayLayer, PlayLayer) {
     void onQuit() {
         if (g.mode == Mode::Replay) this->endReplay();
         this->restoreTestModeIfNeeded();
-        g = State {};
+        g = State {};  // the marks are children of the level and go away with it
         PlayLayer::onQuit();
     }
 
@@ -280,6 +307,7 @@ class $modify(ReplayPlayLayer, PlayLayer) {
         }
         m_isTestMode = true; // a replay can never count as a real completion
 
+        clearClickMarks();
         PlayLayer::resetLevel();
         m_randomSeed = run.seed;
         g.playing = std::move(run);

@@ -285,7 +285,6 @@ protected:
         auto box = m_bgSprite->boundingBox();
         if (m_tabs) m_tabs->removeFromParent();
         m_tabs = CCMenu::create();
-        m_tabs->ignoreAnchorPointForPosition(false);
         m_tabs->setPosition({ 0.f, 0.f });
         m_mainLayer->addChild(m_tabs);
 

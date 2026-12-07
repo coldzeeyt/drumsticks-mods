@@ -564,9 +564,6 @@ $on_mod(Loaded) {
 
 class $modify(MenuBaseLayer, GJBaseGameLayer) {
     void handleButton(bool down, int button, bool isPlayer1) {
-        if (down && button == 1 && on("jump-hack") && PlayLayer::get() == static_cast<GJBaseGameLayer*>(this)) {
-            if (auto p = isPlayer1 ? m_player1 : m_player2) p->m_isOnGround = true;
-        }
         GJBaseGameLayer::handleButton(down, button, isPlayer1);
     }
 
@@ -586,6 +583,17 @@ class $modify(MenuBaseLayer, GJBaseGameLayer) {
 };
 
 class $modify(MenuPlayerObject, PlayerObject) {
+    // jump hack: the game always thinks you're on the ground, so you can jump in midair
+    void update(float dt) {
+        if (on("jump-hack") && m_gameLayer && m_gameLayer == PlayLayer::get()) m_isOnGround = true;
+        PlayerObject::update(dt);
+    }
+
+    bool pushButton(PlayerButton button) {
+        if (on("jump-hack") && m_gameLayer && m_gameLayer == PlayLayer::get()) m_isOnGround = true;
+        return PlayerObject::pushButton(button);
+    }
+
     void playDeathEffect() {
         if (on("no-death-effect")) return;
         PlayerObject::playDeathEffect();

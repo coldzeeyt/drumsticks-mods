@@ -140,12 +140,12 @@ protected:
         const float textMax = width - textX - 110.f;
 
         auto name = leftLabel(e.name, "bigFont.fnt", .45f, { textX, height / 2.f + 14.f });
-        utils::cocos::limitNodeWidth(name, textMax, .45f, .2f);
+        geode::cocos::limitNodeWidth(name, textMax, .45f, .2f);
         row->addChild(name);
 
         auto desc = leftLabel(e.description, "chatFont.fnt", .6f, { textX, height / 2.f - 1.f });
         desc->setColor({ 235, 210, 170 });
-        utils::cocos::limitNodeWidth(desc, textMax, .6f, .3f);
+        geode::cocos::limitNodeWidth(desc, textMax, .6f, .3f);
         row->addChild(desc);
 
         auto installed = Loader::get()->getInstalledMod(e.id);
@@ -175,7 +175,7 @@ protected:
         }
         auto statusLabel = leftLabel(status, "goldFont.fnt", .42f, { textX, height / 2.f - 16.f });
         statusLabel->setColor(statusColor);
-        utils::cocos::limitNodeWidth(statusLabel, textMax, .42f, .2f);
+        geode::cocos::limitNodeWidth(statusLabel, textMax, .42f, .2f);
         row->addChild(statusLabel);
 
         auto menu = CCMenu::create();

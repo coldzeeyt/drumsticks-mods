@@ -5,8 +5,10 @@
 #include <Geode/ui/LoadingSpinner.hpp>
 #include <Geode/utils/web.hpp>
 #include <Geode/utils/async.hpp>
+#include <Geode/utils/Keyboard.hpp>
 
 #include <random>
+#include <array>
 
 using namespace geode::prelude;
 
@@ -468,17 +470,58 @@ class $modify(VersusCreatorLayer, CreatorLayer) {
 };
 
 // ---------------------------------------------------------------------------
-// In the match level: report progress and show the opponent
+// In the match level: live ghost, callouts, quick chat, progress reporting
 
 static async::TaskHolder<web::WebResponse> s_levelTask;
 static bool s_levelBusy = false;
+static int s_pendingChat = -1;
+
+static int modeOf(PlayerObject* p) {
+    if (p->m_isShip) return (int)IconType::Ship;
+    if (p->m_isBird) return (int)IconType::Ufo;
+    if (p->m_isBall) return (int)IconType::Ball;
+    if (p->m_isDart) return (int)IconType::Wave;
+    if (p->m_isRobot) return (int)IconType::Robot;
+    if (p->m_isSpider) return (int)IconType::Spider;
+    if (p->m_isSwing) return (int)IconType::Swing;
+    return (int)IconType::Cube;
+}
+
+static int iconFor(int mode) {
+    auto gm = GameManager::get();
+    switch ((IconType)mode) {
+        case IconType::Ship: return gm->getPlayerShip();
+        case IconType::Ufo: return gm->getPlayerBird();
+        case IconType::Ball: return gm->getPlayerBall();
+        case IconType::Wave: return gm->getPlayerDart();
+        case IconType::Robot: return gm->getPlayerRobot();
+        case IconType::Spider: return gm->getPlayerSpider();
+        case IconType::Swing: return gm->getPlayerSwing();
+        default: return gm->getPlayerFrame();
+    }
+}
 
 class $modify(VersusPlayLayer, PlayLayer) {
     struct Fields {
         bool inMatch = false;
         int best = 0;
-        CCLabelBMFont* bar = nullptr;
         float timer = 0.f;
+        int lastOppBest = 0;
+        double lastChatAt = 0;
+        int lastCountdown = -1;
+        bool saidGo = false;
+
+        CCLabelBMFont* bar = nullptr;
+        CCLabelBMFont* callout = nullptr;
+        CCLabelBMFont* countdown = nullptr;
+
+        SimplePlayer* ghost = nullptr;
+        CCLabelBMFont* ghostName = nullptr;
+        CCLabelBMFont* ghostChat = nullptr;
+        int ghostMode = -1;
+        bool hasTarget = false;
+        CCPoint target;
+        float targetRot = 0.f;
     };
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
@@ -487,16 +530,116 @@ class $modify(VersusPlayLayer, PlayLayer) {
         f->inMatch = s_match && !s_match->finished && level && level->m_levelID.value() == s_match->levelID;
         if (!f->inMatch) return true;
 
+        auto win = CCDirector::get()->getWinSize();
         f->best = s_match->myBest;
+        f->lastOppBest = s_match->opponentBest;
+
         f->bar = CCLabelBMFont::create("", "goldFont.fnt");
         f->bar->setAnchorPoint({ 0.f, 1.f });
         f->bar->setScale(.5f);
-        f->bar->setPosition({ 6.f, CCDirector::get()->getWinSize().height - 6.f });
+        f->bar->setPosition({ 6.f, win.height - 6.f });
         f->bar->setID("versus-bar"_spr);
         f->bar->setVisible(Mod::get()->getSettingValue<bool>("show-overlay"));
         this->addChild(f->bar, 1000);
+
+        f->callout = CCLabelBMFont::create("", "bigFont.fnt");
+        f->callout->setScale(.55f);
+        f->callout->setPosition({ win.width / 2.f, win.height * .72f });
+        f->callout->setOpacity(0);
+        this->addChild(f->callout, 1000);
+
+        f->countdown = CCLabelBMFont::create("", "bigFont.fnt");
+        f->countdown->setPosition({ win.width / 2.f, win.height / 2.f });
+        f->countdown->setOpacity(0);
+        this->addChild(f->countdown, 1001);
+
+        // opponent ghost (not for DrumBot, it has no body)
+        if (!s_match->practice && m_objectLayer) {
+            auto gm = GameManager::get();
+            f->ghost = SimplePlayer::create(gm->getPlayerFrame());
+            f->ghost->setColors({ 255, 80, 80 }, { 255, 255, 255 });
+            f->ghost->setCascadeOpacityEnabled(true);
+            f->ghost->setOpacity(150);
+            f->ghost->setVisible(false);
+            m_objectLayer->addChild(f->ghost, 9998);
+
+            f->ghostName = CCLabelBMFont::create(s_match->opponent.name.c_str(), "goldFont.fnt");
+            f->ghostName->setScale(.45f);
+            f->ghostName->setVisible(false);
+            m_objectLayer->addChild(f->ghostName, 9999);
+
+            f->ghostChat = CCLabelBMFont::create("", "chatFont.fnt");
+            f->ghostChat->setScale(.8f);
+            f->ghostChat->setOpacity(0);
+            m_objectLayer->addChild(f->ghostChat, 9999);
+        }
+
+        this->showIntro();
         this->updateBar();
         return true;
+    }
+
+    void showIntro() {
+        auto win = CCDirector::get()->getWinSize();
+        auto const& m = *s_match;
+        auto intro = CCNode::create();
+        intro->setPosition({ win.width / 2.f, win.height * .62f });
+        intro->setCascadeOpacityEnabled(true);
+        this->addChild(intro, 1002);
+
+        auto names = CCLabelBMFont::create(fmt::format("{}  vs  {}", m.me.name, m.opponent.name).c_str(), "bigFont.fnt");
+        names->setScale(std::min(.8f, win.width * .8f / names->getContentSize().width));
+        intro->addChild(names);
+
+        auto ranks = CCLabelBMFont::create(fmt::format("{} {}   -   {} {}{}", m.me.tier, m.me.rating,
+            m.opponent.tier, m.opponent.rating, m.practice ? "   (practice)" : "").c_str(), "goldFont.fnt");
+        ranks->setScale(.6f);
+        ranks->setPositionY(-28.f);
+        intro->addChild(ranks);
+
+        auto level = CCLabelBMFont::create(m.levelName.c_str(), "chatFont.fnt");
+        level->setScale(.8f);
+        level->setPositionY(-50.f);
+        intro->addChild(level);
+
+        intro->setScale(.6f);
+        intro->runAction(CCSequence::create(
+            CCEaseBackOut::create(CCScaleTo::create(.35f, 1.f)),
+            CCDelayTime::create(2.2f),
+            CCFadeOut::create(.4f),
+            CCRemoveSelf::create(),
+            nullptr
+        ));
+    }
+
+    void callout(std::string const& text, ccColor3B color) {
+        auto f = m_fields.self();
+        if (!f->callout) return;
+        f->callout->setString(text.c_str());
+        f->callout->setColor(color);
+        f->callout->stopAllActions();
+        f->callout->setOpacity(255);
+        f->callout->setScale(.7f);
+        f->callout->runAction(CCSequence::create(
+            CCEaseBackOut::create(CCScaleTo::create(.2f, .55f)),
+            CCDelayTime::create(1.6f),
+            CCFadeOut::create(.4f),
+            nullptr
+        ));
+    }
+
+    void bigText(std::string const& text, ccColor3B color) {
+        auto f = m_fields.self();
+        f->countdown->setString(text.c_str());
+        f->countdown->setColor(color);
+        f->countdown->stopAllActions();
+        f->countdown->setOpacity(255);
+        f->countdown->setScale(1.6f);
+        f->countdown->runAction(CCSpawn::create(
+            CCEaseOut::create(CCScaleTo::create(.8f, 1.f), 2.f),
+            CCSequence::create(CCDelayTime::create(.5f), CCFadeOut::create(.3f), nullptr),
+            nullptr
+        ));
     }
 
     void updateBar() {
@@ -505,10 +648,80 @@ class $modify(VersusPlayLayer, PlayLayer) {
         auto const& m = *s_match;
         if (m.startsInMs > 0) {
             f->bar->setString(fmt::format("vs {}  -  starts in {}", m.opponent.name, clock(m.startsInMs)).c_str());
+            f->bar->setColor({ 255, 255, 255 });
             return;
         }
-        f->bar->setString(fmt::format("vs {} {}%   You {}%   {}", m.opponent.name, m.opponentBest,
-            std::max(f->best, m.myBest), clock(m.timeLeftMs)).c_str());
+        int mine = std::max(f->best, m.myBest);
+        f->bar->setString(fmt::format("vs {} {}%   You {}%   {}", m.opponent.name, m.opponentBest, mine, clock(m.timeLeftMs)).c_str());
+        f->bar->setColor(mine > m.opponentBest ? ccColor3B { 120, 255, 120 }
+            : mine < m.opponentBest ? ccColor3B { 255, 120, 120 } : ccColor3B { 255, 255, 255 });
+    }
+
+    void onServerMatch(Match const& m, matjson::Value const& raw) {
+        auto f = m_fields.self();
+        int prevOpp = f->lastOppBest;
+        s_match = m;
+
+        // callouts when the opponent pushes their best
+        if (m.opponentBest > prevOpp && m.opponentBest >= prevOpp + 5) {
+            this->callout(fmt::format("{} hit {}%!", m.opponent.name, m.opponentBest), { 255, 140, 140 });
+        }
+        f->lastOppBest = std::max(prevOpp, m.opponentBest);
+
+        // chat
+        if (auto chat = raw["chat"].asArray(); chat.isOk()) {
+            for (auto& c : chat.unwrap()) {
+                double at = c["at"].asDouble().unwrapOr(0.0);
+                if (at <= f->lastChatAt) continue;
+                f->lastChatAt = at;
+                auto text = c["text"].asString().unwrapOr("");
+                bool mine = c["mine"].asBool().unwrapOr(false);
+                if (mine) {
+                    this->callout(fmt::format("You: {}", text), { 255, 255, 255 });
+                }
+                else {
+                    this->callout(fmt::format("{}: {}", m.opponent.name, text), { 255, 220, 80 });
+                    if (f->ghostChat) {
+                        f->ghostChat->setString(text.c_str());
+                        f->ghostChat->stopAllActions();
+                        f->ghostChat->setOpacity(255);
+                        f->ghostChat->runAction(CCSequence::create(CCDelayTime::create(2.5f), CCFadeOut::create(.4f), nullptr));
+                    }
+                }
+            }
+        }
+
+        // where the opponent is right now
+        auto pos = raw["opponent"]["pos"];
+        if (f->ghost && pos.isObject() && !pos["dead"].asBool().unwrapOr(false)) {
+            CCPoint p = { (float)pos["x"].asDouble().unwrapOr(0.0), (float)pos["y"].asDouble().unwrapOr(0.0) };
+            if (!f->hasTarget || ccpDistance(p, f->target) > 400.f) f->ghost->setPosition(p);
+            f->target = p;
+            f->targetRot = (float)pos["rot"].asDouble().unwrapOr(0.0);
+            f->hasTarget = true;
+            int mode = (int)pos["mode"].asInt().unwrapOr(0);
+            if (mode != f->ghostMode) {
+                f->ghostMode = mode;
+                f->ghost->updatePlayerFrame(iconFor(mode), (IconType)mode);
+            }
+            f->ghost->setScaleY(pos["upside"].asBool().unwrapOr(false) ? -1.f : 1.f);
+            f->ghost->setVisible(true);
+        }
+        else if (f->ghost) {
+            f->hasTarget = false;
+            f->ghost->setVisible(false);
+        }
+
+        this->updateBar();
+        if (m.finished) {
+            if (m.result == "win") this->bigText("YOU WIN", { 120, 255, 120 });
+            else if (m.result == "loss") this->bigText(fmt::format("{} WINS", m.opponent.name), { 255, 110, 110 });
+            else this->bigText("DRAW", { 255, 255, 255 });
+            showResult(m);
+            s_match.reset();
+            f->inMatch = false;
+            if (f->ghost) f->ghost->setVisible(false);
+        }
     }
 
     void report(bool completed) {
@@ -517,20 +730,35 @@ class $modify(VersusPlayLayer, PlayLayer) {
         s_levelBusy = true;
         auto body = matjson::Value::object();
         body["matchId"] = s_match->id;
-        body["percent"] = f->best;
-        body["completed"] = completed;
+        body["percent"] = (int)f->best;
+        body["completed"] = (bool)completed;
+        if (m_player1) {
+            auto pos = matjson::Value::object();
+            pos["x"] = (double)m_player1->getPositionX();
+            pos["y"] = (double)m_player1->getPositionY();
+            pos["rot"] = (double)m_player1->getRotation();
+            pos["mode"] = modeOf(m_player1);
+            pos["upside"] = (bool)m_player1->m_isUpsideDown;
+            pos["dead"] = (bool)(m_player1->m_isDead || m_isPracticeMode);
+            body["pos"] = pos;
+        }
+        if (s_pendingChat >= 0) {
+            body["chat"] = s_pendingChat;
+            s_pendingChat = -1;
+        }
         Ref<PlayLayer> self = this;
         s_levelTask.spawn(post("/match/progress", body), [self](web::WebResponse res) {
             s_levelBusy = false;
             auto value = parse(res);
             if (value.isErr()) return;
-            auto m = readMatch(value.unwrap()["match"]);
-            s_match = m;
-            if (PlayLayer::get() == self) static_cast<VersusPlayLayer*>(static_cast<PlayLayer*>(self))->updateBar();
-            if (m.finished) {
-                showResult(m);
-                s_match.reset();
-                if (PlayLayer::get() == self) static_cast<VersusPlayLayer*>(static_cast<PlayLayer*>(self))->m_fields->inMatch = false;
+            auto raw = value.unwrap()["match"];
+            auto m = readMatch(raw);
+            if (PlayLayer::get() == self) {
+                static_cast<VersusPlayLayer*>(static_cast<PlayLayer*>(self))->onServerMatch(m, raw);
+            }
+            else {
+                s_match = m;
+                if (m.finished) { showResult(m); s_match.reset(); }
             }
         });
     }
@@ -538,19 +766,48 @@ class $modify(VersusPlayLayer, PlayLayer) {
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
         auto f = m_fields.self();
-        if (!f->inMatch) return;
+        if (!f->inMatch || !s_match) return;
 
         // only normal-mode progress counts
         if (!m_isPracticeMode && m_player1 && !m_player1->m_isDead) {
             f->best = std::max(f->best, (int)this->getCurrentPercent());
         }
 
-        f->timer += dt;
-        if (s_match) {
-            if (s_match->startsInMs > 0) s_match->startsInMs = std::max(0, s_match->startsInMs - (int)(dt * 1000));
-            else s_match->timeLeftMs = std::max(0, s_match->timeLeftMs - (int)(dt * 1000));
+        if (s_match->startsInMs > 0) {
+            s_match->startsInMs = std::max(0, s_match->startsInMs - (int)(dt * 1000));
+            int secs = (s_match->startsInMs + 999) / 1000;
+            if (secs <= 3 && secs > 0 && secs != f->lastCountdown) {
+                f->lastCountdown = secs;
+                this->bigText(std::to_string(secs), { 255, 255, 255 });
+            }
         }
-        if (f->timer >= 2.f) {
+        else {
+            s_match->timeLeftMs = std::max(0, s_match->timeLeftMs - (int)(dt * 1000));
+            if (!f->saidGo) {
+                f->saidGo = true;
+                this->bigText("GO!", { 120, 255, 120 });
+            }
+        }
+
+        // glide the ghost toward the last known position
+        if (f->ghost && f->hasTarget) {
+            auto cur = f->ghost->getPosition();
+            float k = std::min(1.f, dt * 8.f);
+            auto next = cur + (f->target - cur) * k;
+            f->ghost->setPosition(next);
+            f->ghost->setRotation(f->targetRot);
+            if (f->ghostName) {
+                f->ghostName->setPosition(next + CCPoint { 0.f, 24.f });
+                f->ghostName->setVisible(true);
+            }
+            if (f->ghostChat) f->ghostChat->setPosition(next + CCPoint { 0.f, 38.f });
+        }
+        else if (f->ghostName) {
+            f->ghostName->setVisible(false);
+        }
+
+        f->timer += dt;
+        if (f->timer >= .4f) {
             f->timer = 0.f;
             this->report(false);
         }
@@ -567,3 +824,18 @@ class $modify(VersusPlayLayer, PlayLayer) {
         PlayLayer::levelComplete();
     }
 };
+
+$on_mod(Loaded) {
+    // F1-F4: quick chat during a match
+    KeyboardInputEvent().listen([](KeyboardInputData& data) {
+        if (data.action != KeyboardInputData::Action::Press) return ListenerResult::Propagate;
+        int idx = -1;
+        if (data.key == KEY_F1) idx = 0;
+        else if (data.key == KEY_F2) idx = 1;
+        else if (data.key == KEY_F3) idx = 2;
+        else if (data.key == KEY_F4) idx = 3;
+        if (idx < 0 || !s_match || !PlayLayer::get()) return ListenerResult::Propagate;
+        s_pendingChat = idx;
+        return ListenerResult::Propagate;
+    }).leak();
+}

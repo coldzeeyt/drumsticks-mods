@@ -17,6 +17,12 @@ const WIDEN_AFTER_MS = 30 * 1000;      // after this, match with anyone searchin
 const NEAR_RANGE = 150;                // rating gap allowed before widening
 const STALE_TICKET_MS = 15 * 1000;     // a ticket nobody polls for this long is dropped
 const K = 32;
+const CHATS = ['gg', 'ez', 'nooo', "let's go"];
+const BOT_LINES = {
+  milestone: ['catching up', 'too easy', 'you sure about that?', 'speedrunning this'],
+  beaten: ['ok that was a fluke', 'how', 'nooo'],
+  win: ['gg ez', 'gg'],
+};
 
 // ---------------------------------------------------------------------------
 // Players
@@ -169,6 +175,7 @@ function tryMatch(ticketId) {
       id: matchId, levelID: level.id, levelName: level.name,
       players: [me.id, best.other.id],
       best: { [me.id]: 0, [best.other.id]: 0 },
+      pos: {}, chat: [],
       startsAt, endsAt: startsAt + MATCH_LENGTH_MS,
       finished: false, winner: null, changes: {},
     });
@@ -204,6 +211,13 @@ function finish(match, winner) {
   save();
 }
 
+function addChat(match, from, text) {
+  match.chat.push({ from, text, at: Date.now() });
+  if (match.chat.length > 50) match.chat.shift();
+}
+
+function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+
 // The bot's best percent climbs like a person grinding: fast early, slower later,
 // and it beats the level at a random moment (or never, in some matches).
 function updateBot(match) {
@@ -212,9 +226,14 @@ function updateBot(match) {
   if (elapsed <= 0) return;
   const t = elapsed / MATCH_LENGTH_MS;
   const curve = Math.floor(100 * Math.pow(Math.min(1, t / match.bot.paceT), 0.6) * match.bot.cap);
-  match.best[BOT_ID] = Math.max(match.best[BOT_ID], Math.min(99, curve));
+  const before = match.best[BOT_ID];
+  match.best[BOT_ID] = Math.max(before, Math.min(99, curve));
+  if (Math.floor(match.best[BOT_ID] / 25) > Math.floor(before / 25) && Math.random() < 0.6) {
+    addChat(match, BOT_ID, pick(BOT_LINES.milestone));
+  }
   if (match.bot.beatAt !== null && elapsed >= match.bot.beatAt) {
     match.best[BOT_ID] = 100;
+    addChat(match, BOT_ID, pick(BOT_LINES.win));
     finish(match, BOT_ID);
   }
 }
@@ -235,8 +254,10 @@ function matchView(match, id) {
     matchId: match.id,
     levelID: match.levelID,
     levelName: match.levelName,
-    opponent: { ...publicPlayer(otherPlayer), best: match.best[other] },
+    opponent: { ...publicPlayer(otherPlayer), best: match.best[other], pos: match.pos[other] || null },
     practice: !!match.bot,
+    chat: match.chat.map(c => ({ mine: c.from === id, text: c.text, at: c.at })),
+    now: Date.now(),
     myBest: match.best[id],
     startsIn: Math.max(0, match.startsAt - Date.now()),
     timeLeft: Math.max(0, Math.min(MATCH_LENGTH_MS, match.endsAt - Date.now())),
@@ -304,6 +325,7 @@ const routes = {
       id: matchId, levelID: level.id, levelName: level.name,
       players: [user.id, BOT_ID],
       best: { [user.id]: 0, [BOT_ID]: 0 },
+      pos: {}, chat: [],
       startsAt, endsAt: startsAt + MATCH_LENGTH_MS,
       finished: false, winner: null, changes: {},
       bot: {
@@ -326,8 +348,22 @@ const routes = {
     const match = matches.get(String(body.matchId));
     if (!match || !match.players.includes(user.id)) return { error: 'Match not found' };
     checkTimeout(match);
+    if (!match.finished && body.pos && typeof body.pos === 'object') {
+      const p = body.pos;
+      match.pos[user.id] = {
+        x: Number(p.x) || 0, y: Number(p.y) || 0, rot: Number(p.rot) || 0,
+        mode: Number(p.mode) || 0, upside: !!p.upside, dead: !!p.dead, at: Date.now(),
+      };
+    }
+    if (!match.finished && Number.isInteger(body.chat) && CHATS[body.chat]) {
+      addChat(match, user.id, CHATS[body.chat]);
+      if (match.bot && Math.random() < 0.5) setTimeout(() => addChat(match, BOT_ID, pick(BOT_LINES.beaten)), 1500);
+    }
     if (!match.finished && Date.now() >= match.startsAt) {
       const pct = Math.max(0, Math.min(100, Number(body.percent) || 0));
+      if (match.bot && pct > match.best[user.id] && pct >= match.best[BOT_ID] && match.best[user.id] < match.best[BOT_ID] && Math.random() < 0.5) {
+        addChat(match, BOT_ID, pick(BOT_LINES.beaten));
+      }
       if (pct > match.best[user.id]) match.best[user.id] = pct;
       if (body.completed) { match.best[user.id] = 100; finish(match, user.id); }
     }

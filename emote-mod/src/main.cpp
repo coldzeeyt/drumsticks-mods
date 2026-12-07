@@ -2,6 +2,8 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/utils/Keyboard.hpp>
 
+#include <filesystem>
+
 using namespace geode::prelude;
 
 static asp::fs::Path soundsDir() {
@@ -17,7 +19,8 @@ static int numberFor(enumKeyCodes key) {
 static void playEmote(int n) {
     for (auto ext : { "mp3", "ogg", "wav" }) {
         auto path = soundsDir() / fmt::format("{}.{}", n, ext);
-        if (asp::fs::exists(path)) {
+        std::error_code ec;
+        if (std::filesystem::exists(std::filesystem::path(path.string()), ec)) {
             float volume = (float)Mod::get()->getSettingValue<double>("volume");
             FMODAudioEngine::sharedEngine()->playEffect(path.string(), 1.f, 0.f, volume);
             return;

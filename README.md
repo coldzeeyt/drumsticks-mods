@@ -1,3 +1,7 @@
 # Drumstick's Mods
 
-In-game hub and downloader for Drumstick's Geometry Dash mods. `mods.json` is the list the hub reads.
+Geometry Dash mods by drumstickgd, built with Geode.
+
+- `hub/`: Drumstick's Mods, the title-screen hub that installs and auto-updates the others
+- `replay-mod/`: Drumstick's Replay Mod
+- `mods.json`: the list the hub reads

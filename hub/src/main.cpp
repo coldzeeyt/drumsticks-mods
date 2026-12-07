@@ -17,6 +17,7 @@ struct ModEntry {
     std::string name;
     std::string description;
     std::string repo;
+    std::string tagPrefix; // mods sharing a repo publish releases as "<prefix>-vX.Y.Z"
     std::string icon;
     std::string version;   // latest released version, from GitHub
     std::string download;
@@ -25,7 +26,7 @@ struct ModEntry {
 };
 
 static char const* iconSprite(std::string const& icon) {
-    if (icon == "click-tracker") return "click-tracker.png"_spr;
+    if (icon == "replay") return "replay.png"_spr;
     if (icon == "emote") return "emote.png"_spr;
     return "drumsticks.png"_spr;
 }
@@ -89,6 +90,7 @@ static void loadCatalog(std::function<void()> done) {
             e.name = m["name"].asString().unwrapOr(e.id);
             e.description = m["description"].asString().unwrapOr("");
             e.repo = m["repo"].asString().unwrapOr("");
+            e.tagPrefix = m["tag-prefix"].asString().unwrapOr("");
             e.icon = m["icon"].asString().unwrapOr("");
             e.comingSoon = m["coming-soon"].asBool().unwrapOr(false);
             e.hidden = m["hidden"].asBool().unwrapOr(false);
@@ -102,21 +104,36 @@ static void loadCatalog(std::function<void()> done) {
         for (size_t i = 0; i < s_catalog.entries.size(); i++) {
             auto const& e = s_catalog.entries[i];
             if (e.repo.empty() || e.comingSoon) continue;
-            auto url = fmt::format("https://api.github.com/repos/coldzeeyt/{}/releases/latest", e.repo);
+            // without a prefix the repo's latest release is the mod; with one, find the newest matching tag
+            auto url = e.tagPrefix.empty()
+                ? fmt::format("https://api.github.com/repos/coldzeeyt/{}/releases/latest", e.repo)
+                : fmt::format("https://api.github.com/repos/coldzeeyt/{}/releases?per_page=50", e.repo);
             async::spawn(
                 web::WebRequest().header("Accept", "application/vnd.github+json").userAgent("drumstick-mods").get(url),
                 [i](web::WebResponse res) {
+                    auto& e = s_catalog.entries[i];
+                    std::string tag;
                     if (res.ok()) {
                         if (auto json = res.json(); json.isOk()) {
-                            auto tag = json.unwrap()["tag_name"].asString().unwrapOr("");
-                            auto& e = s_catalog.entries[i];
-                            if (!tag.empty()) {
-                                e.version = tag.starts_with("v") ? tag.substr(1) : tag;
-                                e.download = fmt::format(
-                                    "https://github.com/coldzeeyt/{}/releases/download/{}/{}.geode", e.repo, tag, e.id
-                                );
+                            auto value = json.unwrap();
+                            if (e.tagPrefix.empty()) {
+                                tag = value["tag_name"].asString().unwrapOr("");
+                            }
+                            else if (auto list = value.asArray(); list.isOk()) {
+                                auto prefix = e.tagPrefix + "-v";
+                                for (auto& rel : list.unwrap()) {
+                                    auto name = rel["tag_name"].asString().unwrapOr("");
+                                    if (name.starts_with(prefix)) { tag = name; break; }
+                                }
                             }
                         }
+                    }
+                    if (!tag.empty()) {
+                        auto version = e.tagPrefix.empty() ? tag : tag.substr(e.tagPrefix.size() + 1);
+                        e.version = version.starts_with("v") ? version.substr(1) : version;
+                        e.download = fmt::format(
+                            "https://github.com/coldzeeyt/{}/releases/download/{}/{}.geode", e.repo, tag, e.id
+                        );
                     }
                     if (--s_catalog.pending == 0) finishCatalog();
                 }

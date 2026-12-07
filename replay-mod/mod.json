@@ -1,0 +1,14 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.replay-mod",
+	"name": "Drumstick's Replay Mod",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "Records your runs and replays them exactly, for showcases.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	}
+}

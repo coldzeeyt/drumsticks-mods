@@ -7,11 +7,12 @@
 			"hidden": true
 		},
 		{
-			"id": "drumstickgd.click-tracker",
-			"name": "Click Tracker",
-			"description": "Frame windows for every click",
-			"repo": "click-tracker",
-			"icon": "click-tracker"
+			"id": "drumstickgd.replay-mod",
+			"name": "Replay Mod",
+			"description": "Replays your runs exactly, for showcases",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "replay-mod",
+			"icon": "replay"
 		},
 		{
 			"id": "drumstickgd.emote-mod",

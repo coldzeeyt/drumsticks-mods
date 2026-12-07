@@ -11,26 +11,38 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - path: hub
+            tag-prefix: ""
+            latest: true
+          - path: replay-mod
+            tag-prefix: "replay-mod-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 
       - uses: geode-sdk/build-geode-mod@main
         id: build
+        with:
+          path: ${{ matrix.path }}
 
       - uses: actions/upload-artifact@v4
         with:
-          name: build
+          name: ${{ matrix.path }}
           path: ${{ steps.build.outputs.build-output }}
 
       - name: Read version
         id: version
         shell: bash
-        run: echo "version=$(jq -r .version mod.json)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(jq -r .version ${{ matrix.path }}/mod.json)" >> "$GITHUB_OUTPUT"
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: ${{ steps.version.outputs.version }}
-          make_latest: true
+          tag_name: ${{ matrix.tag-prefix }}${{ steps.version.outputs.version }}
+          name: ${{ matrix.path }} ${{ steps.version.outputs.version }}
+          make_latest: ${{ matrix.latest }}
           files: ${{ steps.build.outputs.build-output }}/*.geode

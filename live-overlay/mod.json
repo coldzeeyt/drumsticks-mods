@@ -5,7 +5,7 @@
 	},
 	"id": "drumstickgd.live-overlay",
 	"name": "Drumstick's Live Overlay",
-	"version": "v0.1.1",
+	"version": "v0.1.2",
 	"developer": "drumstickgd",
 	"description": "A live stream overlay for OBS: add http://localhost:7272 as a Browser Source.",
 	"resources": {

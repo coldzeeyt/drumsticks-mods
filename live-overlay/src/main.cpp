@@ -5,6 +5,8 @@
 #include "overlay_html.hpp"
 
 #include <chrono>
+#include <deque>
+#include <map>
 
 using namespace geode::prelude;
 
@@ -46,7 +48,24 @@ class $modify(LiveOverlayPlayLayer, PlayLayer) {
         int bestAtStart = 0;
         int64_t newBestAt = 0;
         bool counted = false;
+        int runStart = 0;                 // percent this attempt started at
+        bool started = false;
+        std::map<int, int> bestFrom;      // startpos percent -> furthest reached this session
+        std::deque<std::pair<int, int>> runs; // recent runs from the current startpos
     };
+
+    bool onStartpos() {
+        return m_isTestMode && m_fields->runStart > 0;
+    }
+
+    void recordRun(int reached) {
+        auto f = m_fields.self();
+        if (!this->onStartpos() || reached <= f->runStart) return;
+        auto& best = f->bestFrom[f->runStart];
+        best = std::max(best, reached);
+        f->runs.push_front({ f->runStart, reached });
+        while (f->runs.size() > 6) f->runs.pop_back();
+    }
 
     bool init(GJGameLevel* level, bool dontCreateObjects) {
         if (!PlayLayer::init(level, dontCreateObjects)) return false;
@@ -68,19 +87,33 @@ class $modify(LiveOverlayPlayLayer, PlayLayer) {
             deaths += std::to_string(f->deaths[i]);
         }
         auto session = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - f->start).count();
+        std::string runs;
+        for (auto const& [a, b] : f->runs) {
+            if (a != f->runStart) continue;
+            if (!runs.empty()) runs += ",";
+            runs += fmt::format("[{},{}]", a, b);
+        }
+        int runBest = f->bestFrom.contains(f->runStart) ? f->bestFrom[f->runStart] : f->runStart;
         overlay::setState(fmt::format(
             "{{\"alpha\":{},\"bg\":{},\"inLevel\":true,\"level\":\"{}\",\"creator\":\"{}\",\"practice\":{},\"percent\":{:.1f},\"best\":{},"
-            "\"attempts\":{},\"totalAttempts\":{},\"session\":{},\"deaths\":[{}],\"newBestAt\":{}}}",
+            "\"attempts\":{},\"totalAttempts\":{},\"session\":{},\"deaths\":[{}],\"newBestAt\":{},"
+            "\"startpos\":{},\"startPct\":{},\"runBest\":{},\"runs\":[{}]}}",
             Mod::get()->getSettingValue<int64_t>("overlay-opacity"), Mod::get()->getSettingValue<int64_t>("background-opacity"),
             jsonEscape(m_level->m_levelName), jsonEscape(m_level->m_creatorName), m_isPracticeMode ? "true" : "false",
             this->getCurrentPercent(), (int)m_level->m_normalPercent.value(),
-            m_attempts, (int)m_level->m_attempts.value(), session, deaths, f->newBestAt
+            m_attempts, (int)m_level->m_attempts.value(), session, deaths, f->newBestAt,
+            this->onStartpos() ? "true" : "false", f->runStart, runBest, runs
         ));
     }
 
     void postUpdate(float dt) {
         PlayLayer::postUpdate(dt);
         auto f = m_fields.self();
+        if (!f->started) {
+            // the first attempt doesn't go through resetLevel, so catch its start here
+            f->started = true;
+            f->runStart = std::clamp((int)this->getCurrentPercent(), 0, 100);
+        }
         f->timer += dt;
         if (f->timer < .1f) return;
         f->timer = 0.f;
@@ -94,6 +127,7 @@ class $modify(LiveOverlayPlayLayer, PlayLayer) {
         f->counted = true;
         int pct = std::clamp((int)this->getCurrentPercent(), 0, 100);
         if (f->deaths.size() < 2000) f->deaths.push_back(pct);
+        this->recordRun(pct);
         if (!m_isPracticeMode && pct > f->bestAtStart) {
             f->bestAtStart = pct;
             f->newBestAt = nowMs();
@@ -107,13 +141,18 @@ class $modify(LiveOverlayPlayLayer, PlayLayer) {
             f->bestAtStart = 100;
             f->newBestAt = nowMs();
         }
+        this->recordRun(100);
         PlayLayer::levelComplete();
         this->publish();
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
-        m_fields->counted = false;
+        auto f = m_fields.self();
+        f->counted = false;
+        int start = std::clamp((int)this->getCurrentPercent(), 0, 100);
+        if (start != f->runStart) f->runs.clear();
+        f->runStart = start;
     }
 
     void onQuit() {

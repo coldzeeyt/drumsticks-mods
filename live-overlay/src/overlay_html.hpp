@@ -49,6 +49,8 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
     padding: 3px 8px; border-radius: 999px; color: #0e1020; background: #7fd6ff;
   }
   .tag.show { display: inline-block; }
+  .tag.sp { background: var(--gold); }
+  .tags { display: flex; gap: 6px; }
 
   .mid { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 10px; }
   .pct { font-size: 64px; font-weight: 800; line-height: .9; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
@@ -60,6 +62,14 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
 
   .track { position: relative; height: 10px; margin-top: 14px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
   .fill { position: absolute; inset: 0 auto 0 0; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #f6f8ff, #ffffff); transition: width .1s linear; }
+  .startmark { position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 2px; background: #7fd6ff; left: 0%; display: none; }
+  .runs { display: none; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .runs.show { display: flex; }
+  .runs span {
+    font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-variant-numeric: tabular-nums;
+    background: rgba(255,255,255,.08); color: var(--ink);
+  }
+  .runs span.top { background: rgba(255,210,63,.18); color: var(--gold); }
   .bestmark { position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 2px; background: var(--gold); left: 0%; box-shadow: 0 0 8px rgba(255,210,63,.8); }
 
   .deaths { display: flex; align-items: flex-end; gap: 1px; height: 22px; margin-top: 6px; }
@@ -94,20 +104,24 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
 <div class="card hidden" id="card">
   <div class="top">
     <div class="level" id="level">Level</div>
-    <span class="tag" id="practice">PRACTICE</span>
+    <div class="tags">
+      <span class="tag sp" id="startpos">STARTPOS</span>
+      <span class="tag" id="practice">PRACTICE</span>
+    </div>
   </div>
   <div class="creator" id="creator"></div>
 
   <div class="mid">
     <div class="pct"><span id="pct">0</span><small>%</small></div>
     <div class="stats">
-      <span class="k">Best</span><span class="v best" id="best">0%</span>
+      <span class="k" id="bestlabel">Best</span><span class="v best" id="best">0%</span>
       <span class="k">Attempt</span><span class="v" id="attempt">1</span>
       <span class="k">Session</span><span class="v" id="time">0:00</span>
     </div>
   </div>
 
-  <div class="track"><div class="fill" id="fill"></div><div class="bestmark" id="bestmark"></div></div>
+  <div class="track"><div class="fill" id="fill"></div><div class="startmark" id="startmark"></div><div class="bestmark" id="bestmark"></div></div>
+  <div class="runs" id="runs"></div>
   <div class="deaths" id="deaths"></div>
   <div class="legend"><span id="deathcount">0 deaths</span><span id="total"></span></div>
 
@@ -146,11 +160,29 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
     $('creator').textContent = s.creator ? `by ${s.creator}` : '';
     $('practice').classList.toggle('show', !!s.practice);
     $('pct').textContent = Math.floor(s.percent);
-    $('best').textContent = `${s.best}%`;
+    const sp = !!s.startpos;
+    $('startpos').classList.toggle('show', sp);
+    $('bestlabel').textContent = sp ? 'Best run' : 'Best';
+    $('best').textContent = sp ? `${s.startPct}\u2013${s.runBest}%` : `${s.best}%`;
+    $('startmark').style.display = sp ? 'block' : 'none';
+    $('startmark').style.left = `calc(${s.startPct || 0}% - 1px)`;
+    const runs = $('runs');
+    runs.classList.toggle('show', sp && s.runs && s.runs.length > 0);
+    if (sp && s.runs) {
+      runs.innerHTML = '';
+      for (const [a, b] of s.runs) {
+        const chip = document.createElement('span');
+        chip.textContent = `${a}\u2013${b}`;
+        if (b >= s.runBest) chip.classList.add('top');
+        runs.appendChild(chip);
+      }
+    }
     $('attempt').textContent = num(s.attempts);
     $('time').textContent = fmtTime(s.session);
-    $('fill').style.width = `${Math.min(100, s.percent)}%`;
-    $('bestmark').style.left = `calc(${Math.min(100, s.best)}% - 1px)`;
+    const from = sp ? (s.startPct || 0) : 0;
+    $('fill').style.left = `${from}%`;
+    $('fill').style.width = `${Math.max(0, Math.min(100, s.percent) - from)}%`;
+    $('bestmark').style.left = `calc(${Math.min(100, sp ? s.runBest : s.best)}% - 1px)`;
     $('total').textContent = `${num(s.totalAttempts)} total attempts`;
 
     const counts = new Array(BUCKETS).fill(0);

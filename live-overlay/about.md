@@ -2,11 +2,13 @@
 
 A stream overlay for OBS that updates live while you play: the level, your current percent, best, attempts, session time and where you've died this session. It flashes **NEW BEST** when you beat your best.
 
+Playing from a **start position**? The card switches to startpos mode: a STARTPOS tag, the bar fills only your run's section, **Best run** shows your furthest run from that startpos (like 34–71%), and your last few runs show up as chips so you can watch your consistency.
+
 ## Set it up in OBS
 
 1. In your scene, click **+** under Sources and pick **Browser**.
 2. Set the **URL** to `http://localhost:7272`
-3. Set **Width** to `520` and **Height** to `330`.
+3. Set **Width** to `520` and **Height** to `360`.
 4. Click OK and open any level. The card shows up while you're playing and fades out in menus.
 
 ## Make it yours

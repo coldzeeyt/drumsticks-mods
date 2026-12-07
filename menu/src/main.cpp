@@ -5,6 +5,8 @@
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/GameManager.hpp>
 #include <Geode/modify/CCTextInputNode.hpp>
+#include <Geode/utils/web.hpp>
+#include <Geode/utils/async.hpp>
 #include <Geode/modify/CCCircleWave.hpp>
 #include <Geode/modify/EditLevelLayer.hpp>
 #include <Geode/modify/LevelInfoLayer.hpp>
@@ -94,6 +96,7 @@ static std::vector<Hack> const& hacks() {
         { "show-position", "Position", "Status", false },
         { "show-velocity", "Velocity", "Status", false },
         { "show-dead", "Dead", "Status", false },
+        { "show-heart-rate", "Heart Rate (set up in the mod's settings)", "Status", false },
 
         { "fps-bypass", "FPS Bypass", "Universal", false },
         { "fps", "FPS", "Universal", false, Kind::Number, 30.f, 480.f, 30.f, 240.f },
@@ -167,6 +170,38 @@ static void applyGlobal() {
     if (s_defaultInterval == 0) s_defaultInterval = director->getAnimationInterval();
     if (on("fps-bypass")) director->setAnimationInterval(1.0 / std::max(30.f, num("fps")));
     else director->setAnimationInterval(s_defaultInterval);
+}
+
+// ---------------------------------------------------------------------------
+// Heart rate from Pulsoid (your watch sends it to Pulsoid, this asks Pulsoid)
+
+static int s_heartRate = 0;
+static int s_heartPeak = 0;
+static bool s_heartError = false;
+static std::chrono::steady_clock::time_point s_heartAsked;
+static async::TaskHolder<web::WebResponse> s_heartFetch;
+
+static void pollHeartRate() {
+    auto token = Mod::get()->getSettingValue<std::string>("pulsoid-token");
+    if (token.empty()) return;
+    auto now = std::chrono::steady_clock::now();
+    if (now - s_heartAsked < std::chrono::seconds(1)) return;
+    s_heartAsked = now;
+    s_heartFetch.spawn(web::WebRequest()
+        .header("Authorization", "Bearer " + token)
+        .get("https://dev.pulsoid.net/api/v1/data/heart_rate/latest"), [](web::WebResponse res) {
+            auto json = res.json();
+            if (!res.ok() || json.isErr()) { s_heartError = true; return; }
+            int bpm = (int)json.unwrap()["data"]["heart_rate"].asInt().unwrapOr(0);
+            s_heartError = bpm <= 0;
+            if (bpm > 0) { s_heartRate = bpm; s_heartPeak = std::max(s_heartPeak, bpm); }
+        });
+}
+
+static std::string heartRateLine() {
+    if (Mod::get()->getSettingValue<std::string>("pulsoid-token").empty()) return "Heart rate: add your Pulsoid token in settings";
+    if (s_heartRate <= 0) return s_heartError ? "Heart rate: no signal" : "Heart rate: connecting";
+    return fmt::format("{} BPM   peak {}", s_heartRate, s_heartPeak);
 }
 
 // ---------------------------------------------------------------------------
@@ -707,6 +742,7 @@ class $modify(MenuPlayLayer, PlayLayer) {
         auto f = m_fields.self();
         f->sessionStart = std::chrono::steady_clock::now();
         f->debugWasOn = m_isDebugDrawEnabled;
+        s_heartPeak = s_heartRate;
         clearCheated();
 
         f->statusFont = -1;
@@ -927,6 +963,10 @@ class $modify(MenuPlayLayer, PlayLayer) {
         if (on("show-position") && m_player1) lines.push_back(fmt::format("X {:.1f}  Y {:.1f}", m_player1->getPositionX(), m_player1->getPositionY()));
         if (on("show-velocity") && m_player1) lines.push_back(fmt::format("Velocity {:.2f}", m_player1->getYVelocity()));
         if (on("show-dead")) lines.push_back(m_playerDied ? "Dead" : "Alive");
+        if (on("show-heart-rate")) {
+            pollHeartRate();
+            lines.push_back(heartRateLine());
+        }
 
 
         this->toolLines(lines);
@@ -1165,6 +1205,7 @@ class $modify(MenuPlayLayer, PlayLayer) {
         std::string body = fmt::format(
             "Played <cy>{}:{:02}</c> over <cy>{}</c> attempts.\nBest run from the start: <cg>{}%</c>\nMost deaths at <cr>{}%</c> ({} times)\n{} clicks",
             s / 60, s % 60, (int)m_attempts, best, worst, f->deathsAt[worst], f->totalClicks);
+        if (on("show-heart-rate") && s_heartPeak > 0) body += fmt::format("\nPeak heart rate <cr>{} BPM</c>", s_heartPeak);
         std::string title = m_level ? std::string(m_level->m_levelName) : std::string("Session");
 
         // show it once the next screen has loaded

@@ -5,7 +5,7 @@
 	},
 	"id": "drumstickgd.menu",
 	"name": "Drumstick's Menu",
-	"version": "v0.4.0",
+	"version": "v0.5.0",
 	"developer": "drumstickgd",
 	"description": "A free mod menu: noclip, hitboxes, speedhack, startpos switcher, status labels and more.",
 	"resources": {
@@ -36,6 +36,12 @@
 			"type": "string",
 			"name": "Status message",
 			"description": "Shown in the status list when Message is on.",
+			"default": ""
+		},
+		"pulsoid-token": {
+			"type": "string",
+			"name": "Pulsoid token",
+			"description": "For the Heart Rate status. Install Pulsoid on your phone and watch, then make a token at pulsoid.net/ui/keys and paste it here.",
 			"default": ""
 		}
 	}

@@ -17,7 +17,7 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
     --alpha: 1;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { background: transparent; overflow: hidden; }
+  html, body { background: transparent; overflow: hidden; width: 100%; height: 100%; }
   body {
     font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
     color: var(--ink);
@@ -37,7 +37,7 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
     transform: scale(var(--scale));
     transform-origin: top left;
     opacity: var(--alpha);
-    transition: opacity .5s ease, transform .5s ease;
+    transition: opacity .5s ease;
   }
   .card.hidden { opacity: 0; transform: scale(var(--scale)) translateY(-10px); }
 
@@ -132,7 +132,19 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
 
 <script>
   const params = new URLSearchParams(location.search);
-  document.documentElement.style.setProperty('--scale', params.get('scale') || '1');
+  // Size: by default the card scales itself to fit the Browser Source / layer, whatever its size.
+  // ?scale=1.5 still forces a fixed size.
+  const fixedScale = params.get('scale');
+  function fit() {
+    const root = document.documentElement.style;
+    if (fixedScale) { root.setProperty('--scale', fixedScale); return; }
+    const c = document.getElementById('card');
+    const w = c.offsetWidth, h = c.offsetHeight;
+    if (!w || !h) return;
+    const s = Math.min((window.innerWidth - 32) / w, (window.innerHeight - 32) / h);
+    root.setProperty('--scale', Math.max(0.2, s).toFixed(4));
+  }
+  window.addEventListener('resize', fit);
   if (params.get('compact') === '1') document.body.classList.add('compact');
   const always = params.get('always') === '1';
 
@@ -154,7 +166,7 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
     if (s.alpha !== undefined) root.setProperty('--alpha', s.alpha / 100);
     if (s.bg !== undefined) root.setProperty('--bg', s.bg / 100);
     $('card').classList.toggle('hidden', !s.inLevel && !always);
-    if (!s.inLevel) return;
+    if (!s.inLevel) { fit(); return; }
 
     $('level').textContent = s.level;
     $('creator').textContent = s.creator ? `by ${s.creator}` : '';
@@ -198,6 +210,7 @@ static constexpr char const* OVERLAY_HTML = R"OVL(<!DOCTYPE html>
       }
       lastFlash = s.newBestAt;
     }
+    fit();
   }
 
   async function poll() {

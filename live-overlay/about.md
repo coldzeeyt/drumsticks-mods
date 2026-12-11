@@ -8,14 +8,14 @@ Playing from a **start position**? The card switches to startpos mode: a STARTPO
 
 1. In your scene, click **+** under Sources and pick **Browser**.
 2. Set the **URL** to `http://localhost:7272`
-3. Set **Width** to `520` and **Height** to `360`.
+3. Set **Width** to `520` and **Height** to `360`. Any size works: the card scales itself to fit, so you can resize the source freely.
 4. Click OK and open any level. The card shows up while you're playing and fades out in menus.
 
 ## Make it yours
 
 Add these to the end of the URL:
 
-- `?scale=1.5` makes it bigger (or `0.8` smaller)
+- `?scale=1.5` locks the card to a fixed size instead of fitting the source (or `0.8` smaller)
 - `?compact=1` gives a smaller card with just the percent, best and progress bar
 - `?always=1` keeps it on screen in menus too
 - Combine them with `&`, like `http://localhost:7272?scale=1.3&compact=1`

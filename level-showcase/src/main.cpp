@@ -87,8 +87,38 @@ static std::string shortNumber(int n) {
 // ---------------------------------------------------------------------------
 // The card. Built from scratch each time so the same node can be shown or rendered to a picture.
 
-static constexpr float CARD_W = 340.f;
-static constexpr float CARD_H = 176.f;
+static constexpr float CARD_W = 360.f;
+static constexpr float CARD_H = 236.f;
+
+static char const* ratingName(int state) {
+    switch (state) {
+        case 1: return "Featured";
+        case 2: return "Epic";
+        case 3: return "Legendary";
+        case 4: return "Mythic";
+        default: return "";
+    }
+}
+
+static std::string gameVersionName(int v) {
+    if (v >= 20) return fmt::format("{}.{}", v / 10, v % 10);
+    if (v >= 8) return fmt::format("1.{}", v - 1);
+    return "1.0+";
+}
+
+static std::string copyName(GJGameLevel* level) {
+    int pw = level->m_password.value();
+    if (pw == 1) return "Free to copy";
+    if (pw > 1) return "Copy with password";
+    return "No copy";
+}
+
+static std::string starsText(GJGameLevel* level, int diff) {
+    int stars = level->m_stars.value();
+    std::string text = difficultyName(diff);
+    if (stars > 0) text += fmt::format("  ·  {} {}", stars, level->m_levelLength == 5 ? "moons" : "stars");
+    return text;
+}
 
 static CCLabelBMFont* label(std::string const& text, char const* font, float scale, CCPoint pos, CCPoint anchor = { 0.f, .5f }) {
     auto l = CCLabelBMFont::create(text.c_str(), font);
@@ -98,18 +128,16 @@ static CCLabelBMFont* label(std::string const& text, char const* font, float sca
     return l;
 }
 
-static CCNode* stat(char const* frame, std::string const& text, CCPoint pos) {
+// a small grey heading over a white value
+static CCNode* field(std::string const& heading, std::string const& value, CCPoint pos, float width) {
     auto node = CCNode::create();
     node->setPosition(pos);
-    auto icon = CCSprite::createWithSpriteFrameName(frame);
-    if (icon) {
-        icon->setScale(14.f / std::max(icon->getContentSize().width, icon->getContentSize().height));
-        icon->setPosition({ 7.f, 0.f });
-        node->addChild(icon);
-    }
-    auto l = label(text, "bigFont.fnt", .36f, { 19.f, 0.f });
-    geode::cocos::limitNodeWidth(l, 120.f, .36f, .15f);
-    node->addChild(l);
+    auto h = label(heading, "chatFont.fnt", .5f, { 0.f, 7.f });
+    h->setColor({ 150, 160, 200 });
+    node->addChild(h);
+    auto v = label(value, "bigFont.fnt", .34f, { 0.f, -6.f });
+    geode::cocos::limitNodeWidth(v, width, .34f, .12f);
+    node->addChild(v);
     return node;
 }
 
@@ -125,59 +153,83 @@ static CCNode* buildCard(GJGameLevel* level) {
     panel->setOpacity(110);
     card->addChild(panel);
 
-    // difficulty face with its featured / epic / legendary / mythic glow
+    // header: difficulty face with its glow, name, creator, rating
     int diff = difficultyIndex(level);
+    int state = featureState(level);
     auto face = GJDifficultySprite::create(diff, GJDifficultyName::Long);
-    face->updateFeatureState((GJFeatureState)featureState(level));
-    face->setScale(1.05f);
-    face->setPosition({ 52.f, CARD_H - 62.f });
+    face->updateFeatureState((GJFeatureState)state);
+    face->setPosition({ 50.f, CARD_H - 52.f });
     card->addChild(face);
 
-    int stars = level->m_stars.value();
-    auto diffText = stars > 0 ? fmt::format("{}  ·  {} {}", difficultyName(diff), stars, level->m_levelLength == 5 ? "moons" : "stars")
-                              : std::string(difficultyName(diff));
-    auto diffLabel = label(diffText, "goldFont.fnt", .5f, { 52.f, CARD_H - 112.f }, { .5f, .5f });
-    geode::cocos::limitNodeWidth(diffLabel, 90.f, .5f, .2f);
-    card->addChild(diffLabel);
-
-    // name and creator
-    float x = 104.f;
-    auto name = label(std::string(level->m_levelName), "bigFont.fnt", .8f, { x, CARD_H - 34.f });
+    float x = 98.f;
+    auto name = label(std::string(level->m_levelName), "bigFont.fnt", .8f, { x, CARD_H - 30.f });
     geode::cocos::limitNodeWidth(name, CARD_W - x - 16.f, .8f, .3f);
     card->addChild(name);
-    auto by = label("by " + creatorName(level), "goldFont.fnt", .62f, { x, CARD_H - 58.f });
+    auto by = label("by " + creatorName(level), "goldFont.fnt", .62f, { x, CARD_H - 54.f });
     geode::cocos::limitNodeWidth(by, CARD_W - x - 16.f, .62f, .25f);
     card->addChild(by);
+    std::string rating = starsText(level, diff);
+    if (state > 0) rating += std::string("  ·  ") + ratingName(state);
+    auto rate = label(rating, "bigFont.fnt", .38f, { x, CARD_H - 76.f });
+    rate->setColor(state >= 2 ? ccColor3B { 255, 200, 90 } : ccColor3B { 210, 220, 255 });
+    geode::cocos::limitNodeWidth(rate, CARD_W - x - 16.f, .38f, .15f);
+    card->addChild(rate);
 
-    // stats, two columns
-    float row = CARD_H - 84.f;
-    float col2 = x + 118.f;
+    // divider
+    auto line = CCLayerColor::create({ 255, 255, 255, 40 }, CARD_W - 40.f, 1.f);
+    line->setPosition({ 20.f, CARD_H - 100.f });
+    card->addChild(line);
+
+    // details grid, three columns
     bool online = level->m_levelID.value() > 0;
-    card->addChild(stat("GJ_timeIcon_001.png", lengthName(level), { x, row }));
-    if (online) card->addChild(stat("GJ_downloadsIcon_001.png", shortNumber(level->m_downloads), { col2, row }));
-    else card->addChild(stat("GJ_sStarsIcon_001.png", fmt::format("{} objects", shortNumber(level->m_objectCount.value())), { col2, row }));
-    row -= 20.f;
+    std::vector<std::pair<std::string, std::string>> fields;
+    if (online) fields.push_back({ "ID", std::to_string(level->m_levelID.value()) });
+    fields.push_back({ "Length", lengthName(level) });
     if (online) {
-        card->addChild(stat("GJ_likesIcon_001.png", shortNumber(level->m_likes - level->m_dislikes), { x, row }));
-        card->addChild(stat("GJ_infoIcon_001.png", fmt::format("ID {}", level->m_levelID.value()), { col2, row }));
-        row -= 20.f;
+        fields.push_back({ "Downloads", shortNumber(level->m_downloads) });
+        fields.push_back({ "Likes", shortNumber(level->m_likes - level->m_dislikes) });
     }
-    auto song = stat("GJ_musicIcon_001.png", songName(level), { x, row });
-    if (auto l = song->getChildren() ? static_cast<CCNode*>(song->getChildren()->lastObject()) : nullptr) {
-        if (auto bm = typeinfo_cast<CCLabelBMFont*>(l)) geode::cocos::limitNodeWidth(bm, CARD_W - x - 36.f, .36f, .15f);
-    }
-    card->addChild(song);
+    fields.push_back({ "Objects", level->m_objectCount.value() > 0 ? shortNumber(level->m_objectCount.value()) : std::string("?") });
+    if (level->m_coins > 0) fields.push_back({ "Coins", fmt::format("{} {}", level->m_coins, level->m_coinsVerified.value() ? "verified" : "unverified") });
+    else fields.push_back({ "Coins", "None" });
+    if (online && !level->m_uploadDate.empty()) fields.push_back({ "Uploaded", level->m_uploadDate + " ago" });
+    if (online && !level->m_updateDate.empty() && level->m_updateDate != level->m_uploadDate) fields.push_back({ "Updated", level->m_updateDate + " ago" });
+    fields.push_back({ "Version", fmt::format("{} (GD {})", level->m_levelVersion, gameVersionName(level->m_gameVersion)) });
+    fields.push_back({ "Copy", copyName(level) });
+    if (level->m_originalLevel.value() > 0) fields.push_back({ "Copied from", std::to_string(level->m_originalLevel.value()) });
+    if (level->m_twoPlayerMode) fields.push_back({ "Mode", "2 player" });
+    if (level->m_starsRequested > 0 && level->m_stars.value() == 0) fields.push_back({ "Requested", fmt::format("{} stars", level->m_starsRequested) });
 
-    // your progress
-    if (Mod::get()->getSettingValue<bool>("show-progress")) {
-        int normal = level->m_normalPercent.value();
-        int practice = level->m_practicePercent;
-        std::string progress = normal >= 100 ? "Completed" : fmt::format("Best {}%   ·   Practice {}%", normal, practice);
-        auto p = label(progress, "goldFont.fnt", .5f, { x, 22.f });
-        geode::cocos::limitNodeWidth(p, CARD_W - x - 16.f, .5f, .2f);
-        card->addChild(p);
+    float colW = (CARD_W - 40.f) / 3.f;
+    float top = CARD_H - 120.f;
+    for (size_t i = 0; i < fields.size() && i < 12; i++) {
+        float fx = 20.f + (i % 3) * colW;
+        float fy = top - (i / 3) * 30.f;
+        card->addChild(field(fields[i].first, fields[i].second, { fx, fy }, colW - 10.f));
     }
+
+    // song across the bottom
+    std::string song = songName(level);
+    if (level->m_songID > 0) song += fmt::format("  (ID {})", level->m_songID);
+    card->addChild(field("Song", song, { 20.f, 22.f }, CARD_W - 40.f));
     return card;
+}
+
+// Discord-ready text
+static std::string discordText(GJGameLevel* level) {
+    int diff = difficultyIndex(level);
+    int state = featureState(level);
+    std::string out = fmt::format("**{}** by {}\n{}", std::string(level->m_levelName), creatorName(level), starsText(level, diff));
+    if (state > 0) out += std::string(" · ") + ratingName(state);
+    out += "\n";
+    if (level->m_levelID.value() > 0) {
+        out += fmt::format("ID: `{}` · {} · {} downloads · {} likes\n", level->m_levelID.value(), lengthName(level),
+            shortNumber(level->m_downloads), shortNumber(level->m_likes - level->m_dislikes));
+    }
+    else out += fmt::format("{}\n", lengthName(level));
+    out += "Song: " + songName(level);
+    if (level->m_songID > 0) out += fmt::format(" (ID {})", level->m_songID);
+    return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -254,7 +306,7 @@ protected:
 
     bool init(GJGameLevel* level) {
         m_level = level;
-        if (!Popup::init(CARD_W + 30.f, CARD_H + 76.f)) return false;
+        if (!Popup::init(CARD_W + 30.f, CARD_H + 70.f)) return false;
         auto box = m_bgSprite->boundingBox();
 
         auto card = buildCard(level);
@@ -267,13 +319,14 @@ protected:
         menu->setPosition({ 0.f, 0.f });
         m_mainLayer->addChild(menu);
         auto add = [&](char const* text, char const* bg, SEL_MenuHandler sel, float dx) {
-            auto spr = ButtonSprite::create(text, 80, true, "goldFont.fnt", bg, 30.f, .7f);
+            auto spr = ButtonSprite::create(text, 96, true, "goldFont.fnt", bg, 30.f, .6f);
             auto btn = CCMenuItemSpriteExtra::create(spr, this, sel);
             btn->setPosition({ box.getMidX() + dx, box.getMinY() + 28.f });
             menu->addChild(btn);
         };
-        add("Copy", "GJ_button_01.png", menu_selector(ShowcasePopup::onCopy), -50.f);
-        add("Save", "GJ_button_02.png", menu_selector(ShowcasePopup::onSave), 50.f);
+        add("Copy Picture", "GJ_button_01.png", menu_selector(ShowcasePopup::onCopy), -110.f);
+        add("Copy Text", "GJ_button_04.png", menu_selector(ShowcasePopup::onCopyText), 0.f);
+        add("Save", "GJ_button_02.png", menu_selector(ShowcasePopup::onSave), 110.f);
         return true;
     }
 
@@ -283,6 +336,11 @@ protected:
         bool ok = copyToClipboard(img);
         img->release();
         Notification::create(ok ? "Copied the picture" : "Couldn't copy the picture", ok ? NotificationIcon::Success : NotificationIcon::Error)->show();
+    }
+
+    void onCopyText(CCObject*) {
+        geode::utils::clipboard::write(discordText(m_level));
+        Notification::create("Copied the text for Discord", NotificationIcon::Success)->show();
     }
 
     void onSave(CCObject*) {

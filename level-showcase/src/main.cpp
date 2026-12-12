@@ -296,7 +296,7 @@ protected:
         img->release();
         if (!ok) return Notification::create("Couldn't save the picture", NotificationIcon::Error)->show();
         Notification::create("Saved to Pictures", NotificationIcon::Success)->show();
-        utils::file::openFolder(dir);
+        ShellExecuteW(nullptr, L"open", dir.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     }
 
 public:

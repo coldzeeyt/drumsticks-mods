@@ -42,6 +42,9 @@ jobs:
           - path: editor-mod
             tag-prefix: "editor-mod-"
             latest: false
+          - path: level-showcase
+            tag-prefix: "level-showcase-"
+            latest: false
     steps:
       - uses: actions/checkout@v4
 

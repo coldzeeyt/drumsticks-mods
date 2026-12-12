@@ -34,6 +34,7 @@ static char const* iconSprite(std::string const& icon) {
     if (icon == "death-tracker") return "death-tracker.png"_spr;
     if (icon == "menu") return "menu.png"_spr;
     if (icon == "editor") return "editor.png"_spr;
+    if (icon == "showcase") return "showcase.png"_spr;
     return "drumsticks.png"_spr;
 }
 

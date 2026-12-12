@@ -69,6 +69,14 @@
 			"repo": "drumsticks-mods",
 			"tag-prefix": "emote-mod",
 			"icon": "emote"
+		},
+		{
+			"id": "drumstickgd.level-showcase",
+			"name": "Level Showcase",
+			"description": "A picture card of any level to copy or save",
+			"repo": "drumsticks-mods",
+			"tag-prefix": "level-showcase",
+			"icon": "showcase"
 		}
 	]
 }

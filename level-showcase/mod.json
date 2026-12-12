@@ -1,0 +1,21 @@
+{
+	"geode": "6.1.0",
+	"gd": {
+		"win": "2.2091"
+	},
+	"id": "drumstickgd.level-showcase",
+	"name": "Drumstick's Level Showcase",
+	"version": "v0.1.0",
+	"developer": "drumstickgd",
+	"description": "A clean picture card of any level: creator, difficulty, stats, song and your progress. Copy it or save it.",
+	"resources": {
+		"sprites": ["resources/*.png"]
+	},
+	"settings": {
+		"show-progress": {
+			"type": "bool",
+			"name": "Show my progress on the card",
+			"default": true
+		}
+	}
+}
